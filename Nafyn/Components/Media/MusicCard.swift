@@ -19,11 +19,15 @@ struct MusicCard: View {
 	/// the card can drop it.
 	var onRemoved: (() -> Void)?
 
-	init(_ entry: MusicCardEntry, type: Self.ViewType = .highlight, subtitle: String? = nil, onRemoved: (() -> Void)? = nil) {
+	/// Runs after a playlist card's menu changed the playlist (edit, image, tracks, members, order).
+	var onChanged: (() -> Void)?
+
+	init(_ entry: MusicCardEntry, type: Self.ViewType = .highlight, subtitle: String? = nil, onRemoved: (() -> Void)? = nil, onChanged: (() -> Void)? = nil) {
 		self.entry = entry
 		self.type = type
 		self.subtitle = subtitle
 		self.onRemoved = onRemoved
+		self.onChanged = onChanged
 	}
 
 	private var shownSubtitle: String? {
@@ -47,12 +51,7 @@ struct MusicCard: View {
 		// (a card without a namespace, i.e. inside a sheet, is no zoom source)
 		.onAppear { if self.zoomNamespace != nil { CardZoom.register(self.entry.destination) } }
 		.onDisappear { if self.zoomNamespace != nil { CardZoom.unregister(self.entry.destination) } }
-		.libraryItemMenu(
-			item: self.entry.libraryItem,
-			play: self.entry.isPlayable ? { [entry = self.entry, server = self.server] in try await entry.playbackQueue(server: server) } : nil,
-			share: self.entry.libraryItem == nil ? nil : ExternalShareItem(title: self.entry.title, artist: self.entry.subtitle),
-			onRemoved: self.onRemoved
-		)
+		.cardMenu(entry: self.entry, server: self.server, onRemoved: self.onRemoved, onChanged: self.onChanged)
 	}
 
 	private var coverShape: AnyShape {
@@ -288,5 +287,25 @@ enum MusicCardEntry: Hashable {
 			components.queryItems = endpoint.queries
 		}
 		return components.url
+	}
+}
+
+extension View {
+	/// The card's context menu: a playlist the user lists gets the playlist's own menu (``PlaylistMenuItems``),
+	/// everything else the shared library item menu.
+	fileprivate func cardMenu(entry: MusicCardEntry, server: NafynServer?, onRemoved: (() -> Void)?, onChanged: (() -> Void)?) -> some View {
+		let play: PlaybackQueueLoader = { try await entry.playbackQueue(server: server) }
+		return Group {
+			if case .playlist(let playlist) = entry {
+				self.playlistMenu(playlist: playlist, play: play, onChanged: onChanged, onRemoved: onRemoved)
+			} else {
+				self.libraryItemMenu(
+					item: entry.libraryItem,
+					play: entry.isPlayable ? play : nil,
+					share: entry.libraryItem == nil ? nil : ExternalShareItem(title: entry.title, artist: entry.subtitle),
+					onRemoved: onRemoved
+				)
+			}
+		}
 	}
 }

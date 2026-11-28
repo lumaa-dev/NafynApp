@@ -104,6 +104,7 @@ struct RootView: View {
 					PushManager.shared.appDidBecomeActive()
 					UnityEngine.shared.appDidBecomeActive()
 				case .background:
+					PlayerEngine.shared.persistNow()
 					UnityEngine.shared.appDidEnterBackground()
 				default:
 					break

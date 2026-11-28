@@ -168,10 +168,41 @@ private struct SettingsForm: View {
 			DiscogsImportSection()
 
 			ApiTokensSettingsSection()
+
+			BuildVersionSection()
 		}
 		.scrollContentBackground(.hidden)
 		.scrollEdgeEffectStyle(.soft, for: .all)
 		.background(DTColor.background.ignoresSafeArea())
+	}
+}
+
+/// The very bottom of Settings: the commit the server was built from (`GET /api/v1/version`).
+private struct BuildVersionSection: View {
+	@Environment(\.server) private var server: NafynServer?
+
+	@State private var commit: String? = nil
+
+	var body: some View {
+		Section {
+			LabeledContent(String(localized: "nafyn-version")) {
+				Text(self.commit ?? "—")
+					.font(.system(.body, design: .monospaced))
+					.foregroundStyle(DTColor.textPrimary)
+					.textSelection(.enabled)
+			}
+		}
+		.task {
+			guard self.commit == nil, let server else { return }
+			guard let data = try? await server.fetchGET(path: "/api/v1/version", queryItems: []),
+				  let answer = try? JSONDecoder().decode(BuildVersion.self, from: data),
+				  !answer.shortCommit.isEmpty else { return }
+			self.commit = answer.shortCommit
+		}
+	}
+
+	private struct BuildVersion: Decodable {
+		let shortCommit: String
 	}
 }
 

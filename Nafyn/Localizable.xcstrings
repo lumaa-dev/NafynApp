@@ -2721,6 +2721,38 @@
         }
       }
     },
+    "player-stalled" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This song could not be played. Check your connection and try again."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce titre n’a pas pu être lu. Vérifiez votre connexion et réessayez."
+          }
+        }
+      }
+    },
+    "nafyn-version" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nafyn version"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version de Nafyn"
+          }
+        }
+      }
+    },
     "download-expired" : {
       "localizations" : {
         "en" : {

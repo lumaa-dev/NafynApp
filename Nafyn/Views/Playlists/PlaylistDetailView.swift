@@ -138,80 +138,26 @@ private struct PlaylistDetailContent: View {
 				ToolbarSpacer(.fixed, placement: .primaryAction)
 			}
 
+			// the same items as the playlist's card in a grid (DESIGN.md "Menus")
 			ToolbarOverflowMenu {
-				if self.detail.viewer.isOwner {
-					Button {
-						self.showEdit = true
-					} label: {
-						Label(String(localized: "edit"), systemImage: "pencil")
-					}
-					.tint(Color.primary)
-					.disabled(NetworkMonitor.shared.isOffline)
-				}
-
-				Button {
-					self.showMembers = true
-				} label: {
-					Label(String(localized: "members"), systemImage: "person.2")
-				}
-				.tint(Color.primary)
-
-				if self.detail.viewer.isOwner || self.detail.viewer.isMember {
-					Button {
-						self.showAddTracks = true
-					} label: {
-						Label(String(localized: "add-tracks"), systemImage: "plus")
-					}
-					.tint(Color.primary)
-					.disabled(NetworkMonitor.shared.isOffline)
-				}
-
-				if self.canReorder {
-					Button {
-						self.showReorder = true
-					} label: {
-						Label(String(localized: "reorder"), systemImage: "arrow.up.arrow.down")
-					}
-					.tint(Color.primary)
-				}
-
-				if self.detail.viewer.isOwner {
-					Button {
-						self.showCoverPicker = true
-					} label: {
-						Label(String(localized: "change-image"), systemImage: "photo")
-					}
-					.tint(Color.primary)
-					.disabled(NetworkMonitor.shared.isOffline)
-				}
-
-				PinMenuButton(target: .playlist(self.playlistId))
-
-				Button {
-					DownloadManager.shared.downloadPlaylist(id: self.playlistId, title: self.detail.playlist.title)
-				} label: {
-					Label(String(localized: "download-playlist"), systemImage: "arrow.down.circle")
-				}
-				.tint(Color.primary)
-				.disabled(NetworkMonitor.shared.isOffline)
-
-				if self.detail.viewer.isOwner {
-					Button(role: .destructive) {
-						self.showDeleteConfirm = true
-					} label: {
-						Label(String(localized: "delete"), systemImage: "trash")
-					}
-					.tint(Color.red)
-					.disabled(NetworkMonitor.shared.isOffline)
-				} else if self.detail.viewer.isMember {
-					Button(role: .destructive) {
-						self.showLeaveConfirm = true
-					} label: {
-						Label(String(localized: "leave"), systemImage: "rectangle.portrait.and.arrow.right")
-					}
-					.tint(Color.red)
-					.disabled(NetworkMonitor.shared.isOffline)
-				}
+				PlaylistMenuItems(
+					playlist: self.detail.playlist,
+					isOwner: self.detail.viewer.isOwner,
+					isMember: self.detail.viewer.isMember,
+					canReorder: self.canReorder,
+					actions: PlaylistMenuActions(
+						play: { shuffle in self.playAll(shuffle: shuffle) },
+						addTracks: { self.showAddTracks = true },
+						members: { self.showMembers = true },
+						edit: { self.showEdit = true },
+						changeImage: { self.showCoverPicker = true },
+						reorder: { self.showReorder = true },
+						download: { DownloadManager.shared.downloadPlaylist(id: self.playlistId, title: self.detail.playlist.title) },
+						share: { self.detail.playlist.presentShareSheet(server: self.server) },
+						delete: { self.showDeleteConfirm = true },
+						leave: { self.showLeaveConfirm = true }
+					)
+				)
 			}
 		}
 		// attached to the toolbar's host view: both are triggered from the toolbar menu
@@ -361,44 +307,77 @@ private struct PlaylistDetailContent: View {
 		}
 	}
 
-	/// A row with its cover (a playlist mixes albums); held, the actions the list's swipes used to carry.
+	/// A row with its cover (a playlist mixes albums). Held, it offers what the same track offers in the library's
+	/// list (DESIGN.md "Context Menus": a component always has the same menu), plus "Remove from playlist" among the
+	/// destructive actions. A track the viewer does not own (a collaborator's) has the items that need no library entry.
+	@ViewBuilder
 	private func trackRow(_ entry: PlaylistEntry, in entries: [PlaylistEntry]) -> some View {
-		TrackRow(coverURL: entry.media.listCoverURL, title: entry.media.title, subtitle: entry.media.artistName, duration: entry.media.duration, fileSize: entry.media.fileSize, verticalPadding: 8) {
+		let row = TrackRow(coverURL: entry.media.listCoverURL, title: entry.media.title, subtitle: entry.media.artistName, duration: entry.media.duration, fileSize: entry.media.fileSize, verticalPadding: 8) {
 			self.play(entry, in: entries)
 		}
-		.contextMenu {
-			if DownloadManager.shared.isDownloaded(trackId: entry.media.id) {
-				Button(role: .destructive) {
-					if let download = DownloadManager.shared.downloads.first(where: { $0.id == entry.media.id }) {
-						DownloadManager.shared.delete(download)
-					}
-				} label: {
-					Label(String(localized: "remove-download"), systemImage: "arrow.down.circle.fill")
-				}
-				.tint(Color.red)
-			} else {
-				Button {
-					DownloadManager.shared.downloadTrack(entry.media)
-				} label: {
-					Label(String(localized: "download"), systemImage: "arrow.down.circle")
-				}
-				.tint(Color.primary)
-				.disabled(DownloadManager.shared.isDownloading(trackId: entry.media.id) || NetworkMonitor.shared.isOffline)
+		let share = ExternalShareItem(title: entry.media.title, artist: entry.media.artistName)
+		let removal: (() -> Void)? = self.canRemove(entry) ? { self.removeTrack(entry) } : nil
+
+		if PlaylistTrackOwnership.isOwned(entry.media.id) {
+			row.libraryItemMenu(
+				item: .track(id: entry.media.id),
+				play: { ([entry.media], RecordContext(type: .track, refId: entry.media.id)) },
+				share: share,
+				onRemoved: { self.paginator?.remove(where: { $0.media.id == entry.media.id }) },
+				onRemoveFromPlaylist: removal
+			)
+		} else {
+			row.contextMenu {
+				self.sharedTrackMenu(entry, removal: removal)
 			}
+		}
+	}
 
-			ExternalLinkMenuItems(item: ExternalShareItem(title: entry.media.title, artist: entry.media.artistName))
-
-			if self.canRemove(entry) {
-				Divider()
-
-				Button(role: .destructive) {
-					self.removeTrack(entry)
-				} label: {
-					Label(String(localized: "remove-from-playlist"), systemImage: "minus.circle")
-				}
-				.tint(Color.red)
-				.disabled(NetworkMonitor.shared.isOffline)
+	/// The menu of a track the viewer does not have in their library.
+	@ViewBuilder
+	private func sharedTrackMenu(_ entry: PlaylistEntry, removal: (() -> Void)?) -> some View {
+		ControlGroup {
+			Button {
+				PlaybackSource.play(entry.media, queue: [entry.media], recordContext: RecordContext(type: .track, refId: entry.media.id))
+			} label: {
+				Label(String(localized: "play"), systemImage: "play.fill")
 			}
+			.tint(Color.primary)
+		}
+
+		Divider()
+
+		ExternalLinkMenuItems(item: ExternalShareItem(title: entry.media.title, artist: entry.media.artistName))
+
+		Divider()
+
+		if DownloadManager.shared.isDownloaded(trackId: entry.media.id) {
+			Button(role: .destructive) {
+				DownloadManager.shared.deleteDownloads(trackIds: [entry.media.id])
+			} label: {
+				Label(String(localized: "remove-download"), systemImage: "arrow.down.circle.fill")
+			}
+			.tint(Color.red)
+		} else {
+			Button {
+				DownloadManager.shared.downloadTrack(entry.media)
+			} label: {
+				Label(String(localized: "download"), systemImage: "arrow.down.circle")
+			}
+			.tint(Color.primary)
+			.disabled(DownloadManager.shared.isDownloading(trackId: entry.media.id) || NetworkMonitor.shared.isOffline)
+		}
+
+		if let removal {
+			Divider()
+
+			Button(role: .destructive) {
+				removal()
+			} label: {
+				Label(String(localized: "remove-from-playlist"), systemImage: "minus.circle")
+			}
+			.tint(Color.red)
+			.disabled(NetworkMonitor.shared.isOffline)
 		}
 	}
 
@@ -498,7 +477,7 @@ private struct PlaylistDetailContent: View {
 }
 
 /// Reordering a manual playlist by dragging (the screen itself is no `List`, so it has no edit mode).
-private struct PlaylistReorderSheet: View {
+struct PlaylistReorderSheet: View {
 	@Environment(\.dismiss) private var dismiss
 
 	@State var entries: [PlaylistEntry]

@@ -127,7 +127,7 @@ private struct LibraryAlbumDetailContent: View {
 				}
 			}
 
-			ToolbarOverflowMenu {
+			ToolbarMoreMenu {
 				// the same items as the album's card in a grid, plus Play / Shuffle which a card's menu leads with
 				ControlGroup {
 					Button {

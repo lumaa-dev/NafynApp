@@ -16,6 +16,11 @@ private struct CornerClip: ViewModifier {
 	}
 }
 
+private struct CoverTaskID: Equatable {
+	var url: URL
+	var epoch: Int
+}
+
 /// The `AsyncImage` + placeholder pattern shared by `MusicCard` and every detail/player screen.
 ///
 /// Server cover paths (`/api/v1/art/...`, relative) are fetched through `CoverArtLoader`, which prepends the
@@ -36,6 +41,8 @@ struct CoverImage: View {
 	@Environment(\.redactionReasons) private var redactionReasons
 
 	var body: some View {
+		// read so the view is evaluated again once the loader is bound to the server
+		let _ = CoverArtEpoch.shared.epoch
 		Group {
 			if self.redactionReasons.contains(.placeholder) {
 				DTColor.surfaceSelect
@@ -72,10 +79,18 @@ struct CoverImage: View {
 				self.placeholder
 			}
 		}
-		.task(id: url) {
+		.task(id: CoverTaskID(url: url, epoch: CoverArtEpoch.shared.epoch)) {
 			guard CoverArtLoader.shared.cachedImage(for: url) == nil else { return }
-			if let image = await CoverArtLoader.shared.image(for: url) {
-				self.loaded = (url, image)
+			// A failed load (dropped connection, a busy server) is tried again a few times instead of leaving the
+			// placeholder for good; only "the server has no cover" is final.
+			for attempt in 0 ..< 4 {
+				if let image = await CoverArtLoader.shared.image(for: url) {
+					self.loaded = (url, image)
+					return
+				}
+				if Task.isCancelled || CoverArtLoader.shared.isKnownMissing(url) { return }
+				try? await Task.sleep(for: .seconds(1.5 * Double(attempt + 1)))
+				if Task.isCancelled { return }
 			}
 		}
 	}

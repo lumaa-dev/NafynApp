@@ -53,9 +53,25 @@ struct MusicYearShareCard: View {
 	/// The card's size in points, the same as ``ShareCardView``'s.
 	static let size = CGSize(width: 360, height: 640)
 	private static let padding: CGFloat = 28
-	private static let thumbnailSpacing: CGFloat = 14
-	/// Three covers side by side across the card's inner width.
-	private static let thumbnailSide: CGFloat = (size.width - padding * 2 - thumbnailSpacing * 2) / 3
+	/// The picture of a section: the #1 of that section, on the right of its row.
+	private static let imageSide: CGFloat = 104
+
+	/// The card's sections, in the order they are drawn: at most three, each a row with up to three names on its
+	/// left and the picture of its #1 on its right. A kind with nothing ranked has no row at all.
+	private var sections: [RecapSection] {
+		let all = [
+			RecapSection(heading: "top-artists", entities: self.summary.topArtists, isRound: true),
+			RecapSection(heading: "top-tracks", entities: self.summary.topTracks, isRound: false),
+			RecapSection(heading: "top-albums", entities: self.summary.topAlbums, isRound: false),
+		]
+		return Array(all.filter { !$0.entities.isEmpty }.prefix(3))
+	}
+
+	private struct RecapSection {
+		let heading: LocalizedStringKey
+		let entities: [RankedEntity]
+		let isRound: Bool
+	}
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
@@ -77,12 +93,13 @@ struct MusicYearShareCard: View {
 				.font(DTFont.system(15))
 				.foregroundStyle(DTColor.textPrimary)
 				.lineLimit(1)
-				.padding(.bottom, 24)
+				.padding(.bottom, 28)
 
-			self.thumbnails
-				.padding(.bottom, 12)
-
-			self.list
+			VStack(alignment: .leading, spacing: 22) {
+				ForEach(Array(self.sections.enumerated()), id: \.offset) { _, section in
+					self.row(section)
+				}
+			}
 
 			Spacer(minLength: 0)
 		}
@@ -94,88 +111,53 @@ struct MusicYearShareCard: View {
 		.environment(\.colorScheme, .dark)
 	}
 
-	// MARK: - Text-only ranked lists
+	// MARK: - One section: names on the left, the #1's picture on the right
 
 	@ContentBuilder
-	private var list: some View {
-		VStack(alignment: .leading, spacing: 10) {
-			Text("top-artists")
-				.font(DTFont.serifItalic(23))
-				.foregroundStyle(DTColor.textPrimary)
-				.lineLimit(1)
-				.padding(.top, 12)
+	private func row(_ section: RecapSection) -> some View {
+		HStack(alignment: .top, spacing: 16) {
+			VStack(alignment: .leading, spacing: 6) {
+				Text(section.heading)
+					.font(DTFont.serifItalic(23))
+					.foregroundStyle(DTColor.textPrimary)
+					.lineLimit(1)
 
-			ForEach(self.summary.topArtists, id: \.entityId) { entity in
-				self.row(entity)
+				ForEach(Array(section.entities.prefix(3).enumerated()), id: \.offset) { index, entity in
+					Text("\(index + 1)  \(entity.title ?? entity.entityId)")
+						.font(DTFont.system(16))
+						.foregroundStyle(DTColor.textPrimary)
+						.lineLimit(1)
+				}
 			}
+			.frame(maxWidth: .infinity, alignment: .leading)
 
-			Text("top-tracks")
-				.font(DTFont.serifItalic(23))
-				.foregroundStyle(DTColor.textPrimary)
-				.lineLimit(1)
-				.padding(.top, 12)
-
-			ForEach(self.summary.topTracks, id: \.entityId) { entity in
-				self.row(entity)
-			}
-
-			Text("top-albums")
-				.font(DTFont.serifItalic(23))
-				.foregroundStyle(DTColor.textPrimary)
-				.lineLimit(1)
-				.padding(.top, 12)
-
-			ForEach(self.summary.topAlbums, id: \.entityId) { entity in
-				self.row(entity)
-			}
+			#if canImport(UIKit)
+			self.picture(of: section.entities.first, isRound: section.isRound)
+			#endif
 		}
-		.frame(maxWidth: .infinity, alignment: .leading)
-	}
-
-	@ContentBuilder
-	private func row(_ entity: RankedEntity) -> some View {
-		Text(entity.title ?? entity.entityId)
-			.font(DTFont.system(16))
-			.foregroundStyle(DTColor.textPrimary)
-			.lineLimit(1)
-	}
-
-	// MARK: - The #1 of each kind, side by side
-
-	@ContentBuilder
-	private var thumbnails: some View {
-		#if canImport(UIKit)
-		HStack(spacing: Self.thumbnailSpacing) {
-			self.thumbnail(for: self.summary.topArtists.first, height: Self.thumbnailSide, shape: AnyShape(.circle))
-			self.thumbnail(for: self.summary.topTracks.first, height: Self.thumbnailSide, shape: AnyShape(RoundedRectangle(cornerRadius: 10)))
-			self.thumbnail(for: self.summary.topAlbums.first, height: Self.thumbnailSide, shape: AnyShape(RoundedRectangle(cornerRadius: 10)))
-		}
-		#endif
 	}
 
 	#if canImport(UIKit)
 	@ContentBuilder
-	private func thumbnail(for entity: RankedEntity?, height: CGFloat, shape: AnyShape) -> some View {
+	private func picture(of entity: RankedEntity?, isRound: Bool) -> some View {
+		let shape = isRound ? AnyShape(.circle) : AnyShape(RoundedRectangle(cornerRadius: 10))
 		if let entity, let image = self.covers[entity.entityId] {
 			Image(uiImage: image)
 				.resizable()
 				.scaledToFill()
-				.frame(width: height, height: height)
+				.frame(width: Self.imageSide, height: Self.imageSide)
 				.clipShape(shape)
 		} else {
 			shape
 				.fill(DTColor.surfaceSelect)
-				.frame(width: height, height: height)
+				.frame(width: Self.imageSide, height: Self.imageSide)
 		}
 	}
 
-	/// Downloads the artwork for the card's 3 big thumbnails: the #1 artist/track/album, keyed by
-	/// `entityId` so a shared entity (unlikely across kinds, but naturally deduped) is fetched once.
-	///
-	/// All up-to-9 unique covers (3 artists + 3 tracks + 3 albums) are fetched concurrently via a
-	/// `TaskGroup` rather than a serial loop.
+	/// Downloads the artwork the card shows: the #1 of each section, keyed by `entityId`, concurrently. A playlist's
+	/// or other relative image is turned into its server URL by `CoverArtLoader.contents(of:)`'s own rules.
 	static func loadCovers(for summary: RecapSummary) async -> [String: UIImage] {
-		let entities = summary.topArtists + summary.topTracks + summary.topAlbums
+		let entities = [summary.topArtists.first, summary.topTracks.first, summary.topAlbums.first].compactMap { $0 }
 		var seen = Set<String>()
 		let unique = entities.filter { seen.insert($0.entityId).inserted }
 

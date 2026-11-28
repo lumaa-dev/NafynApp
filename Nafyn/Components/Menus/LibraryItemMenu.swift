@@ -53,6 +53,7 @@ private struct LibraryItemMenuHost<Content: View>: View {
 	let pin: PinTarget?
 	let share: ExternalShareItem?
 	let onRemoved: (() -> Void)?
+	let onRemoveFromPlaylist: (() -> Void)?
 	let isEnabled: Bool
 
 	@State private var toast = ToastState()
@@ -109,7 +110,7 @@ private struct LibraryItemMenuHost<Content: View>: View {
 		}
 
 		if case .track(let id)? = self.item {
-			TrackMenuItems(trackId: id, share: self.share, onDelete: {
+			TrackMenuItems(trackId: id, share: self.share, onRemoveFromPlaylist: self.onRemoveFromPlaylist, onDelete: {
 				self.isConfirmingDelete = true
 			})
 		} else if case .album(let id)? = self.item {
@@ -154,12 +155,12 @@ private struct LibraryItemMenuHost<Content: View>: View {
 extension View {
 	/// The long-press menu of anything that can be played and/or lives in the user's library: Play / Shuffle
 	/// (when `play` is given), then the track items or Delete for `item`, with the delete confirmation.
-	/// `onRemoved` runs after a successful delete so the owner can drop the entry from its list. `pin` is for what
+	/// `onRemoved` runs after a successful delete so the owner can drop the entry from its list. `onRemoveFromPlaylist` adds "Remove from playlist" to a track's destructive actions (a playlist's rows). `pin` is for what
 	/// isn't an owned track or album (a playlist): those two get their pin item from `item`.
 	/// `isEnabled: false` shows no menu at all (a list that is selecting). `share` (title + artist) adds "Open on
 	/// YouTube" / "Share" to a track or album's menu.
-	func libraryItemMenu(item: LibraryItem?, play: PlaybackQueueLoader?, pin: PinTarget? = nil, share: ExternalShareItem? = nil, isEnabled: Bool = true, onRemoved: (() -> Void)? = nil) -> some View {
-		LibraryItemMenuHost(content: self, item: item, playQueue: play, pin: pin, share: share, onRemoved: onRemoved, isEnabled: isEnabled)
+	func libraryItemMenu(item: LibraryItem?, play: PlaybackQueueLoader?, pin: PinTarget? = nil, share: ExternalShareItem? = nil, isEnabled: Bool = true, onRemoved: (() -> Void)? = nil, onRemoveFromPlaylist: (() -> Void)? = nil) -> some View {
+		LibraryItemMenuHost(content: self, item: item, playQueue: play, pin: pin, share: share, onRemoved: onRemoved, onRemoveFromPlaylist: onRemoveFromPlaylist, isEnabled: isEnabled)
 	}
 }
 

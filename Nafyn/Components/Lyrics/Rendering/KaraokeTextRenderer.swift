@@ -26,8 +26,11 @@ struct KaraokeTextRenderer: TextRenderer {
 
 	var displayPadding: EdgeInsets {
 		// em measured against the largest lyric sizes; the renderer has no font size before `draw`
+		// Vertical only. Horizontal display padding is not just drawing room: the text is wrapped and aligned
+		// inside a width narrowed by it, so a trailing-aligned (alt) line was pushed out of its frame and long
+		// lines wrapped too early. The glow is cut at the line's ends instead.
 		let padding = self.configuration.overhang * 48
-		return EdgeInsets(top: padding, leading: padding, bottom: padding, trailing: padding)
+		return EdgeInsets(top: padding, leading: 0, bottom: padding, trailing: 0)
 	}
 
 	func draw(layout: Text.Layout, in context: inout GraphicsContext) {

@@ -63,7 +63,7 @@ struct AlbumDetailView: View {
 				// DESIGN.md "Track/Album Detail view": an overflow menu with the actions of the album's row, minus the
 				// ones that would navigate back to this very screen. Pinning needs the album in the library; the
 				// Request button covers the rest.
-				ToolbarOverflowMenu {
+				ToolbarMoreMenu {
 					if let artistId = Self.artistId(of: album.artist) {
 						Button {
 							Navigator.shared.send(to: .artist(id: artistId))

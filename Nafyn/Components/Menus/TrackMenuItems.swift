@@ -18,6 +18,9 @@ struct TrackMenuItems: View {
 	/// Offer "View track". Off where the menu already sits on that track's own screen.
 	var showsViewTrack = true
 
+	/// Called when "Remove from playlist" is chosen (a playlist's rows); `nil` leaves the item out.
+	var onRemoveFromPlaylist: (() -> Void)?
+
 	/// Called when "Delete" is chosen; the owner confirms and removes. `nil` leaves the item out.
 	var onDelete: (() -> Void)?
 
@@ -32,10 +35,11 @@ struct TrackMenuItems: View {
 		self.share = ExternalShareItem(title: track.title, artist: track.artistName)
 	}
 
-	init(trackId: String, share: ExternalShareItem? = nil, showsViewTrack: Bool = true, onDelete: (() -> Void)? = nil) {
+	init(trackId: String, share: ExternalShareItem? = nil, showsViewTrack: Bool = true, onRemoveFromPlaylist: (() -> Void)? = nil, onDelete: (() -> Void)? = nil) {
 		self.trackId = trackId
 		self.track = nil
 		self.showsViewTrack = showsViewTrack
+		self.onRemoveFromPlaylist = onRemoveFromPlaylist
 		self.onDelete = onDelete
 		self.share = share
 	}
@@ -97,7 +101,7 @@ struct TrackMenuItems: View {
 			.disabled(DownloadManager.shared.isDownloading(trackId: self.trackId) || NetworkMonitor.shared.isOffline)
 		}
 
-		if DownloadManager.shared.isDownloaded(trackId: self.trackId) || self.onDelete != nil {
+		if DownloadManager.shared.isDownloaded(trackId: self.trackId) || self.onRemoveFromPlaylist != nil || self.onDelete != nil {
 			Divider()
 		}
 
@@ -108,6 +112,16 @@ struct TrackMenuItems: View {
 				Label(String(localized: "remove-download"), systemImage: "arrow.down.circle.fill")
 			}
 			.tint(Color.red)
+		}
+
+		if let onRemoveFromPlaylist = self.onRemoveFromPlaylist {
+			Button(role: .destructive) {
+				onRemoveFromPlaylist()
+			} label: {
+				Label(String(localized: "remove-from-playlist"), systemImage: "minus.circle")
+			}
+			.tint(Color.red)
+			.disabled(NetworkMonitor.shared.isOffline)
 		}
 
 		if let onDelete = self.onDelete {

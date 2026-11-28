@@ -40,6 +40,8 @@ final class AppSession {
 	}
 
 	func deactivate() {
+		// the saved queue belongs to the account that is leaving
+		PlaybackStateStore.clear()
 		self.server = nil
 		self.userId = nil
 		SpotlightIndexer.shared.reset()

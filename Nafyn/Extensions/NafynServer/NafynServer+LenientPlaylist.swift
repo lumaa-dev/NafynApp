@@ -11,9 +11,12 @@ private struct LenientPlaylistEntry: Decodable {
 	let position: Double
 	let addedAt: Int64
 	let media: MediaRow
+	/// Whether the viewer holds this track in their own library (Safyn's `PlaylistEntry` doesn't carry it).
+	let inLibrary: Bool?
 
 	var resolved: PlaylistEntry {
-		PlaylistEntry(entryId: entryId, addedBy: addedBy.resolved, position: position, addedAt: addedAt, media: media)
+		PlaylistTrackOwnership.record(mediaId: media.id, owned: inLibrary)
+		return PlaylistEntry(entryId: entryId, addedBy: addedBy.resolved, position: position, addedAt: addedAt, media: media)
 	}
 }
 
@@ -56,5 +59,27 @@ extension NafynServer {
 		} catch {
 			throw NafynError.decoding(String(describing: error))
 		}
+	}
+}
+
+/// Which tracks of the playlists seen so far the viewer has in their own library. A playlist is a view of the
+/// shared pool, so a collaborator's track plays but is not the viewer's to edit, pin or delete: its menu differs.
+enum PlaylistTrackOwnership {
+	private static let lock = NSLock()
+	nonisolated(unsafe) private static var owned: Set<String> = []
+
+	static func record(mediaId: String, owned isOwned: Bool?) {
+		guard let isOwned else { return }
+		self.lock.withLock {
+			if isOwned {
+				self.owned.insert(mediaId)
+			} else {
+				self.owned.remove(mediaId)
+			}
+		}
+	}
+
+	static func isOwned(_ mediaId: String) -> Bool {
+		self.lock.withLock { self.owned.contains(mediaId) }
 	}
 }

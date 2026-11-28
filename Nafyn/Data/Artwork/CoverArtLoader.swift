@@ -36,10 +36,18 @@ final class CoverArtLoader: @unchecked Sendable {
 	/// Binds the loader to the logged-in server. Called alongside `PlayerEngine.configure(server:)`.
 	func configure(server: NafynServer) {
 		self.lock.lock()
-		defer { self.lock.unlock() }
 		self.server = server
 		// A cover that was missing a moment ago may exist on the new account's server.
 		self.missing = []
+		self.lock.unlock()
+		// Covers asked for before the server was bound came back empty: tell the views to ask again.
+		Task { @MainActor in CoverArtEpoch.shared.epoch += 1 }
+	}
+
+	/// Whether the server said there is no cover for `url` (a 404): asking again is pointless.
+	func isKnownMissing(_ url: URL) -> Bool {
+		guard let reference = CoverArtReference(url: url) else { return false }
+		return self.lock.withLock { self.missing.contains(reference.cacheKey) }
 	}
 
 	/// Whether covers can be fetched through the server — `false` while logged out / on the offline library.
@@ -149,12 +157,27 @@ final class CoverArtLoader: @unchecked Sendable {
 			} catch NafynError.server(let statusCode, _) where statusCode == 404 {
 				self.lock.withLock { _ = self.missing.insert(key) }
 				return nil
-			} catch NafynError.server(let statusCode, _) where statusCode == 504 && attempt < Self.maxAttempts {
+			} catch NafynError.server(let statusCode, _) where (statusCode == 504 || statusCode == 502 || statusCode == 503 || statusCode == 429) && attempt < Self.maxAttempts {
 				try? await Task.sleep(for: Self.retryDelay)
-			} catch {
+			} catch NafynError.server {
+				// 401 / 403 / other: asking again right away changes nothing; the view tries again later
 				return nil
+			} catch {
+				// the connection dropped or timed out - the usual cause of a cover that never appears
+				guard attempt < Self.maxAttempts else { return nil }
+				try? await Task.sleep(for: .seconds(0.6 * Double(attempt)))
 			}
 		}
 		return nil
 	}
+}
+
+/// Bumped each time the loader is bound to a server, so covers that were requested before it could answer are
+/// requested again (`CoverImage` reads it as part of its task identity).
+@MainActor
+@Observable
+final class CoverArtEpoch {
+	static let shared = CoverArtEpoch()
+	var epoch = 0
+	private init() {}
 }

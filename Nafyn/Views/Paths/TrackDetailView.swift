@@ -44,7 +44,7 @@ struct TrackDetailView: View {
 
 				// DESIGN.md "Track/Album Detail view": an overflow menu with the actions of the track's row, minus the
 				// ones that would navigate back to this very screen
-				ToolbarOverflowMenu {
+				ToolbarMoreMenu {
 						ViewMenuItems(targets: [
 							track.detail.albumMbid.map { albumMbid in .album { Navigator.shared.send(to: .album(id: albumMbid)) } },
 							Self.artistId(of: track.detail.info.artist).map { artistId in .artist { Navigator.shared.send(to: .artist(id: artistId)) } }

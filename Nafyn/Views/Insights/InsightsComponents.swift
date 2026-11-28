@@ -86,6 +86,10 @@ struct RankedEntityRow: View {
 							fallback: self.entity.cover.flatMap(URL.init(string:)),
 							cornerRadius: DTRadius.pill
 						)
+					} else if self.entity.entityType == .playlist {
+						// the server names the playlist and says whether it has an image; the image itself is
+						// served behind the login like every playlist image
+						CoverImage(url: self.entity.cover == nil ? nil : MusicCardEntry.playlistImageURL(pid: self.entity.entityId, server: self.server), cornerRadius: 10)
 					} else {
 						CoverImage(url: self.entity.cover.flatMap(URL.init(string:)), cornerRadius: 10)
 					}

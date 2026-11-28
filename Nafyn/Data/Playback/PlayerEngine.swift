@@ -82,12 +82,17 @@ final class PlayerEngine: NSObject {
 	let id = "fr.lumaa.Nafyn.player"
 
 	private(set) var queue: [MediaRow] = [] {
-		didSet { self.queueRevision &+= 1 }
+		didSet {
+			self.queueRevision &+= 1
+			self.schedulePersist()
+		}
 	}
 
 	/// Bumped on every change to `queue`, so Nafyn Unity can re-encode the queue only when it changed.
 	@ObservationIgnored private(set) var queueRevision = 0
-	private(set) var currentIndex: Int = -1
+	private(set) var currentIndex: Int = -1 {
+		didSet { self.schedulePersist() }
+	}
 	private(set) var isPlaying = false
 	private(set) var currentTime: TimeInterval = 0
 	private(set) var duration: TimeInterval = 0
@@ -171,12 +176,26 @@ final class PlayerEngine: NSObject {
 	}
 
 	private var player: AVPlayer?
+	/// Feeds the current remote track to the player ten seconds at a time (nil for a file on disk).
+	@ObservationIgnored private var chunkLoader: ChunkedStreamLoader?
+	/// The tries made at starting the current song: 0 chunked, 1 chunked again, 2 plain URL. See `recoverStalledItem()`.
+	@ObservationIgnored private var startAttempt = 0
+	@ObservationIgnored private var watchdog: Timer?
+	/// Seconds the player has been unable to play while it is meant to.
+	@ObservationIgnored private var stuckSeconds = 0
+	/// A restored song loaded paused: the listen is only reported to the play tracker when it really starts.
+	@ObservationIgnored private var awaitingFirstPlay = false
+	@ObservationIgnored private var persistTask: Task<Void, Never>?
+	@ObservationIgnored private var lastTimePersist = Date.distantPast
+	@ObservationIgnored private var didRestorePlayback = false
 	private var didConfigureRemoteCommands = false
 	private weak var server: NafynServer?
 	private var timeObserver: Any?
 
 	/// Seeks that haven't completed yet; while any are pending the time observer must not overwrite `currentTime`.
 	@ObservationIgnored private var pendingSeeks = 0
+	/// Bumped whenever the item changes, so a seek of the previous item can't touch the counter of the new one.
+	@ObservationIgnored private var seekGeneration = 0
 	private var artworkCache: [String: MPMediaItemArtwork] = [:]
 	private var itemObservers: [any NSObjectProtocol] = []
 	private var interruptionObservers: [NotificationCenter.ObservationToken] = []
@@ -215,6 +234,8 @@ final class PlayerEngine: NSObject {
 		} else {
 			self.setupRemoteCommandCenter()
 		}
+
+		self.restorePersistedPlayback()
 	}
 
 	// MARK: - Audio session
@@ -314,13 +335,20 @@ final class PlayerEngine: NSObject {
 			player.pause()
 			self.isPlaying = false
 			PlayTracker.shared.paused()
+			self.persistNow()
 		} else {
 			// Resuming from a long pause can find the session deactivated (an interruption, another app
 			// having taken it); activating first means `play()` isn't silently dropped.
 			self.activateAudioSession()
 			player.play()
 			self.isPlaying = true
-			PlayTracker.shared.resumed()
+			if self.awaitingFirstPlay, let track = self.currentTrack {
+				self.awaitingFirstPlay = false
+				PlayTracker.shared.began(track: track, source: self.playSource, playlistId: self.playPlaylistId)
+			} else {
+				PlayTracker.shared.resumed()
+			}
+			self.startWatchdog()
 		}
 		self.updateNowPlayingInfo()
 		self.reassertNowPlayingSession()
@@ -443,12 +471,18 @@ final class PlayerEngine: NSObject {
 			// the periodic observer reports the pre-seek position until the seek lands, which would drag
 			// `currentTime` (and what Nafyn Unity publishes) back for a moment
 			self.pendingSeeks += 1
-			player.seek(to: CMTime(seconds: time, preferredTimescale: 600)) { [weak self] _ in
+			let generation = self.seekGeneration
+			let target = CMTime(seconds: time, preferredTimescale: 600)
+			// Zero tolerance: the default lets AVPlayer land on the nearest "cheap" frame of a streamed file,
+			// seconds away from `time`, while `currentTime` (and so the lyrics) already says `time`.
+			player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
 				DispatchQueue.main.async {
-					guard let self else { return }
+					guard let self, generation == self.seekGeneration else { return }
 					self.pendingSeeks = max(self.pendingSeeks - 1, 0)
 					if self.pendingSeeks == 0 {
-						self.currentTime = player.currentTime().seconds.isFinite ? player.currentTime().seconds : time
+						let actual = player.currentTime().seconds
+						self.currentTime = actual.isFinite ? actual : time
+						self.updateNowPlayingInfo()
 						UnityEngine.shared.playerDidChange()
 					}
 				}
@@ -539,6 +573,12 @@ final class PlayerEngine: NSObject {
 		self.queue = []
 		self.currentIndex = -1
 		self.shuffledOrder = []
+		self.stopWatchdog()
+		self.chunkLoader?.cancelAll()
+		self.chunkLoader = nil
+		self.awaitingFirstPlay = false
+		self.persistTask?.cancel()
+		PlaybackStateStore.clear()
 
 		// On iOS 27+, `content`/`playbackSnapshot` above already become `nil` now that `currentTrack`
 		// is `nil` — `MediaSession` observes that automatically and clears the system's Now Playing UI.
@@ -555,13 +595,46 @@ final class PlayerEngine: NSObject {
 
 	// MARK: - Item loading
 
-	private func startCurrentItem() {
+	/// Loads the current song into the player.
+	/// - Parameters:
+	///   - autoplay: false loads it paused (a restored session).
+	///   - startAt: where in the song it begins.
+	///   - attempt: how many times this song already failed to start; a retry is not a new listen.
+	private func startCurrentItem(autoplay: Bool = true, startAt: TimeInterval = 0, attempt: Int = 0) {
 		guard let track = self.currentTrack, let url = self.streamURL(for: track) else { return }
 
-		self.recordHistory(startingWith: track)
+		let isRetry = attempt > 0
+		if !isRetry {
+			self.recordHistory(startingWith: track)
+		}
 		self.removeTimeObserver()
+		self.stopWatchdog()
 
-		let item = AVPlayerItem(url: url)
+		self.startAttempt = attempt
+		self.seekGeneration += 1
+		self.pendingSeeks = 0
+
+		// A remote song is read through the chunk loader (ten seconds of audio per request); a file on disk, or the
+		// last-resort attempt after the chunked ones failed twice, is read straight from its URL.
+		self.chunkLoader?.cancelAll()
+		self.chunkLoader = nil
+		let asset: AVURLAsset
+		if !url.isFileURL, attempt < 2, let wrapped = ChunkedStreamLoader.wrapped(url) {
+			asset = AVURLAsset(url: wrapped)
+			let loader = ChunkedStreamLoader(remoteURL: url, duration: track.duration) { [weak self] in
+				let seconds = self?.player?.currentTime().seconds ?? 0
+				return seconds.isFinite ? max(seconds, 0) : 0
+			}
+			loader.attach(to: asset)
+			self.chunkLoader = loader
+		} else if url.isFileURL {
+			// Precise timing is cheap for a local file; for a streamed one it makes AVFoundation read the whole
+			// file to measure it, which is exactly what chunked loading avoids.
+			asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+		} else {
+			asset = AVURLAsset(url: url)
+		}
+		let item = AVPlayerItem(asset: asset)
 		if let player {
 			player.replaceCurrentItem(with: item)
 		} else {
@@ -596,17 +669,37 @@ final class PlayerEngine: NSObject {
 			},
 		]
 
-		self.currentTime = 0
+		self.currentTime = startAt
 		self.duration = track.duration
 		self.lastError = nil
 
 		self.player?.volume = Float(self.volume)
 		self.player?.isMuted = self.isMuted
-		self.activateAudioSession()
-		self.player?.play()
-		self.isPlaying = true
+		if startAt > 0 {
+			self.pendingSeeks += 1
+			let generation = self.seekGeneration
+			self.player?.seek(to: CMTime(seconds: startAt, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+				DispatchQueue.main.async {
+					guard let self, generation == self.seekGeneration else { return }
+					self.pendingSeeks = max(self.pendingSeeks - 1, 0)
+				}
+			}
+		}
 
-		PlayTracker.shared.began(track: track, source: self.playSource, playlistId: self.playPlaylistId)
+		if autoplay {
+			self.activateAudioSession()
+			self.player?.play()
+			self.isPlaying = true
+			self.awaitingFirstPlay = false
+			if !isRetry {
+				PlayTracker.shared.began(track: track, source: self.playSource, playlistId: self.playPlaylistId)
+			}
+			self.startWatchdog()
+		} else {
+			self.player?.pause()
+			self.isPlaying = false
+			self.awaitingFirstPlay = true
+		}
 
 		self.addTimeObserver()
 		self.updateNowPlayingInfo()
@@ -619,8 +712,70 @@ final class PlayerEngine: NSObject {
 		}
 	}
 
+	// MARK: - Stuck playback
+
+	/// Polls once a second while the player is meant to be playing. A song that never starts (a request that hung, an
+	/// item that failed while loading - `failedToPlayToEndTime` only covers failures *during* playback) used to leave
+	/// the player "playing" in silence until the app was relaunched.
+	private func startWatchdog() {
+		self.stopWatchdog()
+		let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+			self?.watchdogTick()
+		}
+		RunLoop.main.add(timer, forMode: .common)
+		self.watchdog = timer
+	}
+
+	private func stopWatchdog() {
+		self.watchdog?.invalidate()
+		self.watchdog = nil
+		self.stuckSeconds = 0
+	}
+
+	private func watchdogTick() {
+		guard self.isPlaying, let player, let item = player.currentItem else {
+			self.stuckSeconds = 0
+			return
+		}
+		if item.status == .failed {
+			self.recoverStalledItem(reason: item.error?.localizedDescription)
+			return
+		}
+		if player.timeControlStatus == .playing {
+			self.stuckSeconds = 0
+			return
+		}
+		self.stuckSeconds += 1
+		// 12 s without a single sample of audio is not buffering any more
+		if self.stuckSeconds >= 12 {
+			self.recoverStalledItem(reason: nil)
+		}
+	}
+
+	/// Loads the song again where it stopped: twice through the chunk loader, then straight from the URL. After that
+	/// the failure is reported instead of spinning forever.
+	private func recoverStalledItem(reason: String?) {
+		self.stopWatchdog()
+		let next = self.startAttempt + 1
+		guard next <= 3, self.currentTrack != nil else {
+			self.lastError = reason ?? String(localized: "player-stalled")
+			self.isPlaying = false
+			self.player?.pause()
+			PlayTracker.shared.paused()
+			self.updateNowPlayingInfo()
+			UnityEngine.shared.playerDidChange()
+			return
+		}
+		let position = self.currentTime
+		self.startCurrentItem(autoplay: true, startAt: position, attempt: next)
+	}
+
 	private func itemFailedToPlay(_ notification: Notification) {
 		let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+		if self.isPlaying {
+			self.recoverStalledItem(reason: error?.localizedDescription)
+			return
+		}
 		self.lastError = error?.localizedDescription ?? "Playback failed"
 		self.isPlaying = false
 	}
@@ -670,6 +825,46 @@ final class PlayerEngine: NSObject {
 		}
 	}
 
+	// MARK: - Saved playback
+
+	/// Writes the queue, the current song and the position soon (changes arrive in bursts: a whole album queued).
+	private func schedulePersist() {
+		guard self.didRestorePlayback else { return }
+		self.persistTask?.cancel()
+		self.persistTask = Task { [weak self] in
+			try? await Task.sleep(for: .seconds(1))
+			guard !Task.isCancelled else { return }
+			self?.persistNow()
+		}
+	}
+
+	/// Saves right now: when playback pauses and when the app leaves the foreground.
+	func persistNow() {
+		guard self.didRestorePlayback, self.currentTrack != nil else { return }
+		self.lastTimePersist = .now
+		PlaybackStateStore.save(queue: self.queue, currentIndex: self.currentIndex, currentTime: self.currentTime)
+	}
+
+	/// Brings back what was playing when the app closed, paused: the same queue, song and position.
+	private func restorePersistedPlayback() {
+		guard !self.didRestorePlayback else { return }
+		defer { self.didRestorePlayback = true }
+		// something is already loaded (the session was re-activated, not relaunched)
+		guard self.queue.isEmpty, let saved = PlaybackStateStore.load() else { return }
+		guard saved.queue.indices.contains(saved.currentIndex) else { return }
+
+		self.queue = saved.queue
+		self.currentIndex = saved.currentIndex
+		self.playSource = .library
+		self.playPlaylistId = nil
+		if self.shuffleEnabled {
+			self.reshuffle()
+		}
+		let track = saved.queue[saved.currentIndex]
+		let position = saved.currentTime < track.duration - 3 ? max(saved.currentTime, 0) : 0
+		self.startCurrentItem(autoplay: false, startAt: position)
+	}
+
 	// MARK: - Time observation
 
 	private func addTimeObserver() {
@@ -679,6 +874,9 @@ final class PlayerEngine: NSObject {
 		self.timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { [weak self] time in
 			guard let self, self.pendingSeeks == 0 else { return }
 			self.currentTime = time.seconds.isFinite ? time.seconds : 0
+			if self.isPlaying, Date.now.timeIntervalSince(self.lastTimePersist) > 5 {
+				self.persistNow()
+			}
 			if let itemDuration = player.currentItem?.duration.seconds, itemDuration.isFinite {
 				self.duration = itemDuration
 			}

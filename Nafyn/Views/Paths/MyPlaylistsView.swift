@@ -55,19 +55,21 @@ struct MyPlaylistsView: View {
 		.navigationTitle(String(localized: "playlists"))
 		.bulkSelectionSubtitle(self.selection)
 		.toolbar {
-			ToolbarItem(placement: .primaryAction) {
-				Button {
-					self.showCreate = true
-				} label: {
-					Label(String(localized: "new-playlist"), systemImage: "plus")
-						.labelStyle(.iconOnly)
+			// what selecting makes unusable is removed from the toolbar, not disabled (DESIGN.md "Toolbars")
+			if !self.selection.isActive {
+				ToolbarItem(placement: .primaryAction) {
+					Button {
+						self.showCreate = true
+					} label: {
+						Label(String(localized: "new-playlist"), systemImage: "plus")
+							.labelStyle(.iconOnly)
+					}
+					.tint(Color.primary)
 				}
-				.tint(Color.primary)
-				.disabled(self.selection.isActive)
-			}
 
-			// creating and selecting have nothing to do with one another
-			ToolbarSpacer(.fixed, placement: .primaryAction)
+				// creating and selecting have nothing to do with one another
+				ToolbarSpacer(.fixed, placement: .primaryAction)
+			}
 		}
 		.bulkSelectionToolbar(self.selection, allIds: self.paginator?.items.map(\.id) ?? []) {
 			self.bulkActions
@@ -107,7 +109,12 @@ struct MyPlaylistsView: View {
 			.buttonStyle(.plain)
 		} else {
 			NavigationLink(value: Navigator.Paths.playlist(id: playlist.id)) {
-				MusicCard(.playlist(playlist))
+				MusicCard(.playlist(playlist), onRemoved: {
+					self.paginator?.remove(where: { $0.id == playlist.id })
+					Task { if let server { await PinStore.shared.refresh(server: server) } }
+				}, onChanged: {
+					Task { await self.paginator?.reset() }
+				})
 			}
 			.buttonStyle(.plain)
 		}

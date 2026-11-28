@@ -58,7 +58,7 @@ private struct LibraryTrackDetailContent: View {
 				}
 			}
 
-			ToolbarOverflowMenu {
+			ToolbarMoreMenu {
 				// the same menu as the track's card: Play / Shuffle, then the shared track items
 				ControlGroup {
 					Button {
