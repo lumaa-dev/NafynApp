@@ -18,6 +18,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 		PushManager.shared.didRegister(deviceToken: deviceToken)
 	}
 
+	/// The silent push the server sends when notifications were read on another device (or the web): refresh the
+	/// badge and take what was read out of Notification Center.
+	func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+		guard let payload = userInfo["nafyn"] as? [String: Any], payload["event"] as? String == "badge" else { return .noData }
+		await NotificationInbox.shared.refresh()
+		return .newData
+	}
+
 	// no logging of the failure's details: nothing here is worth the risk of echoing a token
 	func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
 }

@@ -41,6 +41,26 @@ final class NotificationInbox {
 		guard let server = self.server, server.authToken != nil else { return }
 		guard let result = try? await server.send(Notifications.unreadCount) as UnreadNotificationCount else { return }
 		self.set(unread: result.unread)
+		await self.removeReadFromNotificationCenter()
+	}
+
+	/// What was read elsewhere (the web, another device) no longer waits in Notification Center: every delivered
+	/// notification that is the copy of an inbox row, and is not unread any more, is taken out.
+	func removeReadFromNotificationCenter() async {
+		guard let server = self.server else { return }
+		let center = UNUserNotificationCenter.current()
+		let delivered = await center.deliveredNotifications()
+		let copies: [(identifier: String, notificationId: String)] = delivered.compactMap { notification in
+			guard let payload = notification.request.content.userInfo["nafyn"] as? [String: Any],
+				  let id = payload["notificationId"] as? String, !id.isEmpty else { return nil }
+			return (notification.request.identifier, id)
+		}
+		guard !copies.isEmpty else { return }
+		// the unread ones (the shade holds a few dozen at most; 200 is a page's cap)
+		guard let page = try? await server.send(Notifications.list(filter: .unread, page: 1, limit: 200)) as InboxNotificationPage else { return }
+		let unread = Set(page.items.map(\.id))
+		let stale = copies.filter { !unread.contains($0.notificationId) }.map(\.identifier)
+		if !stale.isEmpty { center.removeDeliveredNotifications(withIdentifiers: stale) }
 	}
 
 	/// The unread count from an answer that carries it (a list page, a mark).
