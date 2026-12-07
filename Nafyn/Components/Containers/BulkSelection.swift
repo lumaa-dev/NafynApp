@@ -105,8 +105,8 @@ extension View {
 					Button {
 						selection.begin()
 					} label: {
-						Label(String(localized: "select"), systemImage: "checklist")
-							.labelStyle(.iconOnly)
+						// text only: DESIGN.md "Text-only toolbar buttons" ("Done" keeps its symbol)
+						Text(String(localized: "select"))
 					}
 					.tint(Color.primary)
 					.disabled(allIds.isEmpty)
