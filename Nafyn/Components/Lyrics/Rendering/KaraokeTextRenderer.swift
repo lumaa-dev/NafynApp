@@ -78,9 +78,11 @@ struct KaraokeTextRenderer: TextRenderer {
 			sweep: self.configuration.sweep,
 			offset: info.offsetInWord,
 			runWidth: bounds.width,
-			wordWidth: info.wordWidth
+			wordWidth: info.wordWidth,
+			em: em
 		)
-		let glow = KaraokeTiming.glowIntensity(time: self.time, word: word, glow: self.configuration.glow, sweep: self.configuration.sweep)
+		let softFraction = info.wordWidth > 0 ? self.configuration.sweep.softness * em / info.wordWidth : 0
+		let glow = KaraokeTiming.glowIntensity(time: self.time, word: word, glow: self.configuration.glow, sweep: self.configuration.sweep, softFraction: softFraction)
 
 		switch reveal {
 		case .unlit:

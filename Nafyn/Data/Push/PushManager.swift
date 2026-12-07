@@ -60,6 +60,8 @@ final class PushManager: NSObject {
 		center.setNotificationCategories([
 			UNNotificationCategory(identifier: "NAFYN_REQUEST", actions: [], intentIdentifiers: [], options: []),
 			UNNotificationCategory(identifier: "NAFYN_RELEASE", actions: [], intentIdentifiers: [], options: []),
+			// a hand-written notification (CREATE_NOTIFICATIONS)
+			UNNotificationCategory(identifier: "NAFYN_CUSTOM", actions: [], intentIdentifiers: [], options: []),
 		])
 	}
 
@@ -206,6 +208,8 @@ extension PushManager: UNUserNotificationCenterDelegate {
 		let userInfo = notification.request.content.userInfo
 		nonisolated(unsafe) let info = userInfo
 		DispatchQueue.main.async {
+			// it is also in the notifications screen now, and counts as unread there
+			Task { await NotificationInbox.shared.refresh() }
 			// already looking at what the notification is about: don't interrupt
 			if let link = DeepLink(userInfo: info), link.isCurrentlyVisible {
 				completionHandler([])
@@ -219,6 +223,10 @@ extension PushManager: UNUserNotificationCenterDelegate {
 		let userInfo = response.notification.request.content.userInfo
 		nonisolated(unsafe) let info = userInfo
 		DispatchQueue.main.async {
+			// opening the push reads the notification it is the copy of
+			if let payload = info["nafyn"] as? [String: Any], let id = payload["notificationId"] as? String, !id.isEmpty {
+				NotificationInbox.shared.pushOpened(notificationId: id)
+			}
 			DeepLink(userInfo: info)?.open()
 			completionHandler()
 		}

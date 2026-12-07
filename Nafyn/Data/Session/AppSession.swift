@@ -32,6 +32,7 @@ final class AppSession {
 		UnityEngine.shared.configure(server: server)
 		DownloadManager.shared.configure(server: server)
 		PushManager.shared.configure(server: server)
+		NotificationInbox.shared.configure(server: server)
 
 		Task {
 			self.userId = (try? await server.send(User.me) as NafynUser)?.id
@@ -44,6 +45,7 @@ final class AppSession {
 		PlaybackStateStore.clear()
 		self.server = nil
 		self.userId = nil
+		NotificationInbox.shared.signOut()
 		SpotlightIndexer.shared.reset()
 		Task { await LibraryCatalog.shared.invalidate() }
 	}

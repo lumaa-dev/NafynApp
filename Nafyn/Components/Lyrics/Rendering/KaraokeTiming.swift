@@ -32,37 +32,43 @@ enum KaraokeTiming {
 		return Self.clamp((time - begin) / length)
 	}
 
-	/// Where the lit edge is, in widths of the word, at `progress`.
+	/// How far the lit edge has travelled at `progress`: 0 = its soft edge just before the word, 1 = the word lit.
 	static func litEdge(progress: Double, sweep: KaraokeConfiguration.Sweep) -> Double {
 		sweep.edgeFrom + (sweep.edgeTo - sweep.edgeFrom) * progress
 	}
 
-	/// The time at which the lit edge reaches `position` (in widths of the word).
-	static func time(edgeReaches position: Double, word: WordTiming, sweep: KaraokeConfiguration.Sweep) -> Double {
+	/// The time at which the lit edge reaches `position` (in widths of the word). `softFraction` is the soft
+	/// edge's width in widths of the word (the edge travels it too before the word starts lighting up).
+	static func time(edgeReaches position: Double, word: WordTiming, sweep: KaraokeConfiguration.Sweep, softFraction: Double = 0) -> Double {
 		let span = sweep.edgeTo - sweep.edgeFrom
 		guard span > 0 else { return word.start }
+		let travel = (position + softFraction) / (1 + softFraction)
 		let begin = word.start - sweep.leadRatio * word.duration
-		return begin + (position - sweep.edgeFrom) / span * sweep.durationRatio * word.duration
+		return begin + (travel - sweep.edgeFrom) / span * sweep.durationRatio * word.duration
 	}
 
 	/// How one run of a word is drawn. `offset` is where the run starts along the word in reading order, and
-	/// `runWidth` / `wordWidth` are in points, so the soft edge is relative to the whole word and a word split
-	/// over two lines sweeps one part after the other. Nothing is lit before the word starts: its lit copy
-	/// appears at once at the word's start, then the edge moves.
+	/// `runWidth` / `wordWidth` are in points, so a word split over two lines sweeps one part after the other.
+	/// The soft edge is `sweep.softness` em wide (`em` in points) for every word: only its speed depends on the
+	/// word's length and duration. Nothing is lit before the word starts: its lit copy appears at once at the
+	/// word's start, then the edge moves.
 	static func reveal(
 		time: Double,
 		word: WordTiming,
 		sweep: KaraokeConfiguration.Sweep,
 		offset: Double,
 		runWidth: Double,
-		wordWidth: Double
+		wordWidth: Double,
+		em: Double
 	) -> Reveal {
 		guard time >= word.start else { return .unlit }
 		guard runWidth > 0, wordWidth > 0 else { return .lit }
 
-		let edgeInWord = Self.litEdge(progress: Self.sweepProgress(time: time, word: word, sweep: sweep), sweep: sweep)
-		let edge = (edgeInWord * wordWidth - offset) / runWidth
-		let softness = max(0, sweep.softness) * wordWidth / runWidth
+		let soft = max(0, sweep.softness) * max(0, em)
+		let travel = Self.litEdge(progress: Self.sweepProgress(time: time, word: word, sweep: sweep), sweep: sweep)
+		let edgeInWord = -soft + (wordWidth + soft) * travel
+		let edge = (edgeInWord - offset) / runWidth
+		let softness = soft / runWidth
 		if edge >= 1 { return .lit }
 		if edge + softness <= 0 { return .unlit }
 		return .partial(edge: edge, softness: softness)
@@ -70,14 +76,21 @@ enum KaraokeTiming {
 
 	// MARK: Glow
 
-	/// The glow's strength (1 when it starts, 0 when it's gone). It starts when the lit edge reaches the word
-	/// and fades over `max(durationRatio * duration, minimumDuration)` with CSS `ease`. Short words don't glow.
-	static func glowIntensity(time: Double, word: WordTiming, glow: KaraokeConfiguration.Glow, sweep: KaraokeConfiguration.Sweep) -> Double {
+	/// The glow's strength (1 at full strength, 0 when it's gone). It blooms when the lit edge reaches the word,
+	/// stays at full strength while the word is held, then fades over `max(durationRatio * duration,
+	/// minimumDuration)` after the word's end with CSS `ease`. Short words don't glow.
+	static func glowIntensity(time: Double, word: WordTiming, glow: KaraokeConfiguration.Glow, sweep: KaraokeConfiguration.Sweep, softFraction: Double = 0) -> Double {
 		guard glow.isEnabled, word.duration >= glow.minimumWordDuration else { return 0 }
-		let start = max(word.start, Self.time(edgeReaches: 0, word: word, sweep: sweep))
-		let duration = max(glow.durationRatio * word.duration, glow.minimumDuration)
-		guard duration > 0, time >= start, time < start + duration else { return 0 }
-		return 1 - Self.ease.value(at: (time - start) / duration)
+		let start = max(word.start, Self.time(edgeReaches: 0, word: word, sweep: sweep, softFraction: softFraction))
+		let fade = max(glow.durationRatio * word.duration, glow.minimumDuration)
+		guard fade > 0, time >= start else { return 0 }
+		// a short bloom in, so it doesn't pop
+		let bloom = min(0.25, word.duration / 4)
+		if time < start + bloom { return Self.easeOut.value(at: (time - start) / bloom) }
+		let fadeStart = max(word.end, start + bloom)
+		if time < fadeStart { return 1 }
+		guard time < fadeStart + fade else { return 0 }
+		return 1 - Self.ease.value(at: (time - fadeStart) / fade)
 	}
 
 	// MARK: Letter wave
@@ -94,7 +107,7 @@ enum KaraokeTiming {
 		sweep: KaraokeConfiguration.Sweep
 	) -> (lift: CGFloat, scale: CGFloat) {
 		guard wave.isEnabled, count > 0 else { return (0, 1) }
-		let touched = Self.time(edgeReaches: Double(index) / Double(count) - sweep.softness, word: word, sweep: sweep)
+		let touched = Self.time(edgeReaches: Double(index) / Double(count) - 0.2, word: word, sweep: sweep)
 		let lit = Self.time(edgeReaches: Double(index + 1) / Double(count), word: word, sweep: sweep)
 		let lighting = max(0, lit - touched)
 		let crestAt = Self.clamp(wave.crestPosition, 0.01, 0.99)
@@ -159,7 +172,7 @@ enum KaraokeTiming {
 			}
 			if configuration.letterWave.isEnabled {
 				let litEnd = Self.time(edgeReaches: 1, word: word, sweep: configuration.sweep)
-				let firstTouch = min(begin, Self.time(edgeReaches: -configuration.sweep.softness, word: word, sweep: configuration.sweep))
+				let firstTouch = min(begin, Self.time(edgeReaches: -0.2, word: word, sweep: configuration.sweep))
 				let crestAt = Self.clamp(configuration.letterWave.crestPosition, 0.01, 0.99)
 				end = max(end, litEnd + max(configuration.letterWave.duration, (litEnd - firstTouch) / crestAt))
 			}

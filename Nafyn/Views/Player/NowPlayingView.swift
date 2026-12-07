@@ -16,8 +16,11 @@ struct NowPlayingView: View {
 	@Environment(\.verticalSizeClass) private var verticalSizeClass
 
 	@State private var activePanel: PanelTab? = nil
-	@State private var sliderValue: Float = Float(PlaybackSource.currentTime)
-	@State private var isDraggingSlider = false
+
+	/// The song on screen, kept by `PlaybackTrackWatcher` and changed only when the song itself does (another one,
+	/// or its details): never by a clock tick or by a Unity state report about the same song. "Repeat One"
+	/// starting the song again changes nothing.
+	@State private var shownTrack: MediaRow? = PlaybackSource.track
 	@State private var isPresentingAddToPlaylist = false
 
 	/// Whether the window is wider than tall, measured on the container rather than the screen.
@@ -56,7 +59,7 @@ struct NowPlayingView: View {
 		// No navigation container on purpose: `ArrangementView` must not live inside one, and this screen
 		// has no navigation of its own (it is a full-screen cover; links dismiss it and push on the tab).
 		Group {
-			if let track = PlaybackSource.track {
+			if let track = self.shownTrack {
 				if self.isWide {
 					self.wideLayout(track)
 				} else if self.isShortLandscape {
@@ -78,7 +81,7 @@ struct NowPlayingView: View {
 		// white whatever the device's appearance - `Color.primary` in the System theme's light mode was black on it
 		.environment(\.colorScheme, .dark)
 		.background {
-			if let track = PlaybackSource.track {
+			if let track = self.shownTrack {
 				CoverMeshBackground(coverURL: track.setCoverSize(500))
 					.ignoresSafeArea()
 			} else {
@@ -110,9 +113,12 @@ struct NowPlayingView: View {
 				self.isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
 			}
 		}
+		.background {
+			PlaybackTrackWatcher(track: self.$shownTrack)
+		}
 		.navigationTransition(.zoom(sourceID: "miniPlayer", in: self.namespace))
 		.sheet(isPresented: self.$isPresentingAddToPlaylist) {
-			if let trackId = PlaybackSource.track?.id {
+			if let trackId = self.shownTrack?.id {
 				AddToPlaylistSheet(mediaIds: [trackId])
 			}
 		}
@@ -282,18 +288,8 @@ struct NowPlayingView: View {
 	}
 
 	/// "Playing on {device}" while this screen is only mirroring another device (Nafyn Unity slave).
-	@ViewBuilder
 	private var hostBadge: some View {
-		if let host = PlaybackSource.hostLabel {
-			Label {
-				Text(String(format: String(localized: "unity-playing-on"), host))
-			} icon: {
-				Image(.nafynUnity)
-			}
-			.font(DTFont.system(13, weight: .medium))
-			.foregroundStyle(Color.white.opacity(0.85))
-			.padding(.top, 2)
-		}
+		NowPlayingHostBadge()
 	}
 
 	@ViewBuilder
@@ -302,7 +298,7 @@ struct NowPlayingView: View {
 			case .queue:
 				QueuePanel()
 			case .lyrics:
-				if let trackId = PlaybackSource.track?.id {
+				if let trackId = self.shownTrack?.id {
 					LyricsPanel(trackId: trackId)
 						.id(trackId)
 				}
@@ -410,10 +406,41 @@ struct NowPlayingView: View {
 		.frame(maxWidth: .infinity)
 	}
 
-	// MARK: - Scrubber
+	// MARK: - Scrubber and transport
 
-	@ViewBuilder
+	/// Their own views: they follow the playback clock (0.1 s ticks) and the play state, and only they are redrawn
+	/// that often. Read from this view's `body`, the clock used to redraw the whole screen - menus, panels and all -
+	/// ten times a second, and a menu opened meanwhile lost taps.
 	private var scrubber: some View {
+		NowPlayingScrubber()
+	}
+
+	private var transportControls: some View {
+		NowPlayingTransport()
+	}
+}
+
+/// Native AirPlay/Bluetooth route picker, wrapping the system's own `AVRoutePickerView` since SwiftUI has no
+/// first-party equivalent. Its glyph is invisible: it only catches taps over the AirPlay pill's label.
+private struct RoutePickerButton: UIViewRepresentable {
+	func makeUIView(context: Context) -> AVRoutePickerView {
+		let view = AVRoutePickerView()
+		view.backgroundColor = .clear
+		view.prioritizesVideoDevices = false
+		view.tintColor = UIColor.clear
+		view.activeTintColor = UIColor.clear
+		return view
+	}
+
+	func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+}
+
+/// The progress slider and its times: the one part of Now Playing that follows the clock (0.1 s ticks).
+private struct NowPlayingScrubber: View {
+	@State private var sliderValue: Float = Float(PlaybackSource.currentTime)
+	@State private var isDraggingSlider = false
+
+	var body: some View {
 		VStack(spacing: 6) {
 			PlayerSlider(
 				self.$sliderValue,
@@ -438,10 +465,15 @@ struct NowPlayingView: View {
 		}
 	}
 
-	// MARK: - Transport
+	private static func formatted(_ time: TimeInterval) -> String {
+		let total = Int(time.rounded())
+		return String(format: "%d:%02d", total / 60, total % 60)
+	}
+}
 
-	@ViewBuilder
-	private var transportControls: some View {
+/// Output · previous · play/pause · next · shuffle/repeat. Follows the play state, not the clock.
+private struct NowPlayingTransport: View {
+	var body: some View {
 		HStack {
 			Group {
 				if PlaybackSource.isRemote {
@@ -564,24 +596,36 @@ struct NowPlayingView: View {
 			}
 			.sensoryFeedback(.selection, trigger: repeatMode)
 	}
+}
 
-	private static func formatted(_ time: TimeInterval) -> String {
-		let total = Int(time.rounded())
-		return String(format: "%d:%02d", total / 60, total % 60)
+/// Mirrors `PlaybackSource.track` into `track` only when it really changes. Its own body is what reads the playback
+/// state (cheap: nothing to draw), so the screen that holds it is not redrawn by every report about the same song.
+struct PlaybackTrackWatcher: View {
+	@Binding var track: MediaRow?
+
+	var body: some View {
+		let current = PlaybackSource.track
+		Color.clear
+			.allowsHitTesting(false)
+			.accessibilityHidden(true)
+			.onChange(of: current, initial: true) { _, newValue in
+				if newValue != self.track { self.track = newValue }
+			}
 	}
 }
 
-/// Native AirPlay/Bluetooth route picker, wrapping the system's own `AVRoutePickerView` since SwiftUI has no
-/// first-party equivalent. Its glyph is invisible: it only catches taps over the AirPlay pill's label.
-private struct RoutePickerButton: UIViewRepresentable {
-	func makeUIView(context: Context) -> AVRoutePickerView {
-		let view = AVRoutePickerView()
-		view.backgroundColor = .clear
-		view.prioritizesVideoDevices = false
-		view.tintColor = UIColor.clear
-		view.activeTintColor = UIColor.clear
-		return view
+private struct NowPlayingHostBadge: View {
+	/// "Playing on {device}" while this screen is only mirroring another device (Nafyn Unity slave).
+	var body: some View {
+		if let host = PlaybackSource.hostLabel {
+			Label {
+				Text(String(format: String(localized: "unity-playing-on"), host))
+			} icon: {
+				Image(.nafynUnity)
+			}
+			.font(DTFont.system(13, weight: .medium))
+			.foregroundStyle(Color.white.opacity(0.85))
+			.padding(.top, 2)
+		}
 	}
-
-	func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }

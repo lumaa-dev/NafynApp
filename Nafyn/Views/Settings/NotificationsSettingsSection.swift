@@ -9,6 +9,7 @@ struct NotificationsSettingsSection: View {
 	var body: some View {
 		Group {
 			NotificationPermissionBanner()
+			InboxSettingsSection()
 			WebhooksSettingsSection(scope: .personal)
 			AppleDevicesSection()
 			FollowedReleasesSection()
@@ -16,6 +17,19 @@ struct NotificationsSettingsSection: View {
 		.task {
 			// the first moment notifications are clearly relevant to the user
 			await PushManager.shared.requestAuthorizationIfNeeded()
+		}
+	}
+}
+
+/// The notifications screen: whether opening it reads what it shows.
+private struct InboxSettingsSection: View {
+	@AppStorage(NotificationInbox.autoReadKey) private var autoRead = true
+
+	var body: some View {
+		Section {
+			Toggle(String(localized: "auto-read-notifications"), isOn: self.$autoRead)
+		} footer: {
+			Text("auto-read-notifications-footer")
 		}
 	}
 }

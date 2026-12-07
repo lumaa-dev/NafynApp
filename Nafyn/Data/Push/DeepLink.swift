@@ -8,11 +8,14 @@ enum DeepLink: Equatable {
 	case requests
 
 	/// Parses the `nafyn` dictionary the server puts next to `aps` (see `server/utils/apn.ts`):
-	/// `musicbrainzId` + `type` open the album/track screen; a `requestId` alone opens the Requests tab.
+	/// `musicbrainzId` + `type` open the album/track screen; a `requestId` alone opens the Requests tab; a
+	/// hand-written notification (`event: custom`, it leads nowhere) opens the notifications screen.
 	init?(userInfo: [AnyHashable: Any]) {
 		guard let payload = userInfo["nafyn"] as? [String: Any] else { return nil }
 
-		if let mbid = payload["musicbrainzId"] as? String, !mbid.isEmpty, let type = payload["type"] as? String {
+		if payload["event"] as? String == "custom" {
+			self = .path(.notifications)
+		} else if let mbid = payload["musicbrainzId"] as? String, !mbid.isEmpty, let type = payload["type"] as? String {
 			switch type {
 				case "album": self = .path(.album(id: mbid))
 				case "track": self = .path(.track(id: mbid))

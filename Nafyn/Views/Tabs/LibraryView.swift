@@ -46,6 +46,19 @@ struct LibraryView: View {
 
 				ToolbarItem(placement: .primaryAction) {
 					Button {
+						Navigator.shared.send(to: .notifications)
+					} label: {
+						Label(String(localized: "notifications"), systemImage: "bell")
+							.labelStyle(.iconOnly)
+					}
+					.tint(Color.primary)
+					// the unread count, also the app icon's badge (0 shows none)
+					.badge(NotificationInbox.shared.unread)
+					.accessibilityValue(NotificationInbox.shared.unread > 0 ? String(localized: "unread-notifications-\(NotificationInbox.shared.unread)") : "")
+				}
+
+				ToolbarItem(placement: .primaryAction) {
+					Button {
 						Navigator.shared.send(to: .settings)
 					} label: {
 						// title + symbol: the vertical toolbar on the Duo's outer display drops icon-only items

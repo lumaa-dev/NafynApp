@@ -67,6 +67,9 @@ struct CoverImage: View {
 
 	@ViewBuilder
 	private func served(_ url: URL) -> some View {
+		// redrawn when this cover lands, whoever asked for it (`CoverSlots`): a row of an album's track list must not
+		// depend on its own task to see the cover another row loaded
+		let _ = CoverArtReference(url: url).map { CoverSlots.shared.generation(for: $0.cacheKey) }
 		// The synchronous cache hit keeps an already-loaded cover from flashing its placeholder.
 		let image = CoverArtLoader.shared.cachedImage(for: url) ?? (self.loaded?.url == url ? self.loaded?.image : nil)
 
@@ -80,7 +83,14 @@ struct CoverImage: View {
 			}
 		}
 		.task(id: CoverTaskID(url: url, epoch: CoverArtEpoch.shared.epoch)) {
-			guard CoverArtLoader.shared.cachedImage(for: url) == nil else { return }
+			// Several views of the same cover loading it for the first time: another one may have finished
+			// between this view's `body` (which drew the placeholder) and this task starting. The loader's cache
+			// is not observable, so nothing would redraw this view, and it stayed grey until it left the screen
+			// and came back (its `body` then found the cache). Put the image in state instead of just returning.
+			if let cached = CoverArtLoader.shared.cachedImage(for: url) {
+				if self.loaded?.url != url { self.loaded = (url, cached) }
+				return
+			}
 			// A failed load (dropped connection, a busy server) is tried again a few times instead of leaving the
 			// placeholder for good; only "the server has no cover" is final.
 			for attempt in 0 ..< 4 {

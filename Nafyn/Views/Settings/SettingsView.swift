@@ -169,6 +169,14 @@ private struct SettingsForm: View {
 
 			ApiTokensSettingsSection()
 
+			Section {
+				NavigationLink(value: Navigator.Paths.settingsChangelog) {
+					Label(String(localized: "changelog"), systemImage: "sparkles.rectangle.stack")
+						.foregroundStyle(Color.primary)
+				}
+				.tint(Color.primary)
+			}
+
 			BuildVersionSection()
 		}
 		.scrollContentBackground(.hidden)

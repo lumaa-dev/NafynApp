@@ -37,6 +37,7 @@ final class ChunkedStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unche
 	private let remoteURL: URL
 	private let knownDuration: TimeInterval
 	private let playhead: @Sendable () -> TimeInterval
+	private let isStarved: @Sendable () -> Bool
 	private let session: URLSession
 
 	private let lock = NSLock()
@@ -47,10 +48,12 @@ final class ChunkedStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unche
 	///   - remoteURL: the real `Library.stream` URL (token included).
 	///   - duration: the track's length, from its metadata, to turn bytes into seconds.
 	///   - playhead: where the player is now, in seconds; read from the loader's own queues.
-	init(remoteURL: URL, duration: TimeInterval, playhead: @escaping @Sendable () -> TimeInterval) {
+	///   - isStarved: whether the player is waiting for data before it plays on.
+	init(remoteURL: URL, duration: TimeInterval, playhead: @escaping @Sendable () -> TimeInterval, isStarved: @escaping @Sendable () -> Bool) {
 		self.remoteURL = remoteURL
 		self.knownDuration = duration
 		self.playhead = playhead
+		self.isStarved = isStarved
 
 		let configuration = URLSessionConfiguration.ephemeral
 		configuration.timeoutIntervalForRequest = 20
@@ -164,7 +167,9 @@ final class ChunkedStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unche
 
 			// Wait while the delivered data is far enough ahead of what is being played. The reference point is
 			// never behind where this request began: right after a seek the playhead still reads the old position.
-			while true {
+			// Never while the player is starved: it may want more than the lookahead before it plays on, and since
+			// the playhead does not move meanwhile, holding data back would leave both waiting for each other.
+			while !self.isStarved() {
 				let playheadByte = Int(self.playhead() * bytesPerSecond)
 				if offset - max(start, playheadByte) <= lookaheadBytes { break }
 				try await Task.sleep(for: .milliseconds(400))
@@ -278,6 +283,7 @@ final class ChunkedStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unche
 			case "audio/flac", "audio/x-flac": return "org.xiph.flac"
 			case "audio/mp4", "audio/x-m4a", "audio/m4a": return "com.apple.m4a-audio"
 			case "audio/aac": return "public.aac-audio"
+			case "video/quicktime": return "com.apple.quicktime-movie"
 			case "audio/wav", "audio/x-wav": return "com.microsoft.waveform-audio"
 			default: return UTType(mimeType: mimeType)?.identifier ?? "public.audio"
 		}

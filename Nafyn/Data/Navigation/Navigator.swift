@@ -121,6 +121,8 @@ final class Navigator {
 		case settingsNotifications
 		case settingsWebhooks
 		case settingsListenBrainz
+		case settingsChangelog
+		case notifications
 		case users
 		case musicYear(year: Int?)
 		case monthlyInsights(month: String?)
@@ -220,6 +222,10 @@ final class Navigator {
 					AnyView(SettingsSectionScreen(title: String("ListenBrainz")) {
 						ListenBrainzSettingsSection()
 					})
+				case .settingsChangelog:
+					AnyView(ChangelogView())
+				case .notifications:
+					AnyView(NotificationsView())
 				case .users:
 					AnyView(UsersAdminView())
 				case .musicYear(let year):

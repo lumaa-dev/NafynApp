@@ -11,25 +11,27 @@ struct KaraokeConfiguration: Hashable {
 		var leadRatio: Double = 0.1
 		/// The swipe lasts this multiple of the word's duration.
 		var durationRatio: Double = 1.6
-		/// Where the lit edge is, in widths of the word, when the swipe starts and ends. Past both ends of the
-		/// word so its first and last glyphs reach fully unlit and fully lit.
-		var edgeFrom: Double = -0.2
-		var edgeTo: Double = 1.4
-		/// Width of the soft edge, in widths of the word.
-		var softness: Double = 0.2
+		/// How far the lit edge has travelled when the swipe starts and ends: 0 is the soft edge just before the
+		/// word (all of it unlit), 1 is the edge at its end (all of it lit). Past 1 so a word is fully lit a little
+		/// before its swipe is over, as Braccato's is.
+		var edgeFrom: Double = 0
+		var edgeTo: Double = 1.333
+		/// Width of the soft edge, in em: the same for every word and syllable, whatever its length. (It used to be
+		/// a share of the word's width, so a long word had a wide blur and a short one an almost hard edge.)
+		var softness: Double = 0.5
 	}
 
-	/// A halo that blooms from the word as the swipe reaches it, then shrinks away.
+	/// A halo that blooms from the word as the swipe reaches it, stays while the word is held, then shrinks away.
 	struct Glow: Hashable {
 		var isEnabled = true
 		/// Only words held at least this long glow.
-		var minimumWordDuration: Double = 1.5
-		/// Halo radius when it starts, in em.
-		var radius: CGFloat = 0.27
+		var minimumWordDuration: Double = 0.8
+		/// Halo radius at full strength, in em.
+		var radius: CGFloat = 0.32
 		var color: Color = .primary
-		/// The glow lasts `max(durationRatio * word duration, minimumDuration)`.
-		var durationRatio: Double = 1.2
-		var minimumDuration: Double = 1.2
+		/// After the word ends, the glow fades over `max(durationRatio * word duration, minimumDuration)`.
+		var durationRatio: Double = 1.5
+		var minimumDuration: Double = 2.0
 	}
 
 	/// Each letter lifts as the swipe crosses it and settles slightly above the baseline.

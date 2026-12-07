@@ -991,6 +991,40 @@
         }
       }
     },
+    "auto-read-notifications" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark as Read When Opened"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marquer comme lues à l’ouverture"
+          }
+        }
+      }
+    },
+    "auto-read-notifications-footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening the notifications screen reads the notifications it shows. On this device only."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir l’écran des notifications marque comme lues celles qu’il affiche. Sur cet appareil uniquement."
+          }
+        }
+      }
+    },
     "autoaccept-albums" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1186,6 +1220,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Changer l’image"
+          }
+        }
+      }
+    },
+    "changelog" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changelog"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveautés"
+          }
+        }
+      }
+    },
+    "changelog-android" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android"
+          }
+        }
+      }
+    },
+    "changelog-empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing has changed yet."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien n’a encore changé."
+          }
+        }
+      }
+    },
+    "changelog-intro" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What changed in Nafyn, newest first. Written in English."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qui a changé dans Nafyn, du plus récent au plus ancien. Rédigé en anglais."
+          }
+        }
+      }
+    },
+    "changelog-ios" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone & iPad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone et iPad"
+          }
+        }
+      }
+    },
+    "changelog-nafyn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nafyn"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nafyn"
           }
         }
       }
@@ -1677,6 +1813,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Créer un jeton d'invitation"
+          }
+        }
+      }
+    },
+    "create-notifications" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create notifications"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créer des notifications"
           }
         }
       }
@@ -3547,6 +3700,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Filtrer"
+          }
+        }
+      }
+    },
+    "find-someone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find Someone"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouver quelqu’un"
           }
         }
       }
@@ -6029,6 +6199,40 @@
         }
       }
     },
+    "mark-read" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark as Read"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marquer comme lue"
+          }
+        }
+      }
+    },
+    "mark-unread" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark as Unread"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marquer comme non lue"
+          }
+        }
+      }
+    },
     "members" : {
       "localizations" : {
         "en" : {
@@ -6509,6 +6713,22 @@
         }
       }
     },
+    "music-year-countdown %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your %lld music year opens on December 1st. It counts down until then."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre année musicale %lld s’ouvre le 1er décembre. Le décompte est en cours."
+          }
+        }
+      }
+    },
     "music-year-subtitle" : {
       "localizations" : {
         "en" : {
@@ -6768,6 +6988,23 @@
         }
       }
     },
+    "new-notification" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Notification"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelle notification"
+          }
+        }
+      }
+    },
     "new-playlist" : {
       "localizations" : {
         "en" : {
@@ -6915,6 +7152,76 @@
         }
       }
     },
+    "notification-from %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De %@"
+          }
+        }
+      },
+      "comment" : "Who wrote a hand-written notification"
+    },
+    "notification-from-deleted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From a deleted account"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D’un compte supprimé"
+          }
+        }
+      }
+    },
+    "notification-message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message"
+          }
+        }
+      }
+    },
+    "notification-unread" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unread"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non lue"
+          }
+        }
+      },
+      "comment" : "Spoken before an unread notification"
+    },
     "notifications" : {
       "localizations" : {
         "en" : {
@@ -6927,6 +7234,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notifications"
+          }
+        }
+      }
+    },
+    "notifications-all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes"
           }
         }
       }
@@ -6959,6 +7283,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nafyn ne peut pas vous prévenir des demandes ou des sorties tant que vous n'autorisez pas les notifications dans les Réglages."
+          }
+        }
+      }
+    },
+    "notifications-empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No notifications yet"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune notification pour l’instant"
+          }
+        }
+      }
+    },
+    "notifications-empty-unread" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No unread notifications"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune notification non lue"
+          }
+        }
+      }
+    },
+    "notifications-filter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher"
+          }
+        }
+      }
+    },
+    "notifications-unread" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unread"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non lues"
           }
         }
       }
@@ -7760,6 +8152,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Écoutés récemment"
+          }
+        }
+      }
+    },
+    "recipients-%lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recipients (%lld)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Destinataires (%lld)"
           }
         }
       }
@@ -8599,6 +9008,23 @@
         }
       }
     },
+    "send" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer"
+          }
+        }
+      }
+    },
     "server.url" : {
       "localizations" : {
         "en" : {
@@ -9314,6 +9740,42 @@
         }
       }
     },
+    "swipe-read" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lue"
+          }
+        }
+      },
+      "comment" : "Swipe action on a notification: one word"
+    },
+    "swipe-unread" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unread"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non lue"
+          }
+        }
+      },
+      "comment" : "Swipe action on a notification: one word"
+    },
     "switch" : {
       "comment" : "button to switch to another saved account (SettingsView)",
       "localizations" : {
@@ -9824,6 +10286,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Désépinglé"
+          }
+        }
+      }
+    },
+    "unread-notifications-%lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld unread"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld non lues"
           }
         }
       }

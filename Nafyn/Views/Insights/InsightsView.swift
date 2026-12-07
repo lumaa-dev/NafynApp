@@ -38,6 +38,11 @@ struct InsightsView: View {
 	@State private var toast = ToastState()
 
 	init(initialPeriod: InsightsPeriod) {
+		// a year that is not offered yet (before November) opens on the current month instead
+		var initialPeriod = initialPeriod
+		if case .year(let year) = initialPeriod, InsightsFormat.yearlyPhase(year) == .hidden {
+			initialPeriod = .month(InsightsFormat.monthIdentifier(.now))
+		}
 		self._period = State(initialValue: initialPeriod)
 		switch initialPeriod {
 			case .month(let month):
@@ -57,7 +62,12 @@ struct InsightsView: View {
 				self.periodPicker
 
 				Group {
-					if let yearly = self.yearly, case .year = self.period {
+					if case .year(let year) = self.period, InsightsFormat.yearlyPhase(year) == .countdown {
+						YearCountdownBody(year: year) {
+							// December 1st arrived while the screen was open: load the year for real
+							Task { await self.load() }
+						}
+					} else if let yearly = self.yearly, case .year = self.period {
 						YearInsightsBody(insights: yearly, showingReel: self.$showingReel)
 					} else if let monthly = self.monthly, case .month = self.period {
 						MonthInsightsBody(insights: monthly)
@@ -100,7 +110,7 @@ struct InsightsView: View {
 			guard self.availableYears.isEmpty, let server else { return }
 			guard let insights = try? await server.send(Insights.yearly(year: nil)) as YearlyInsights else { return }
 			self.availableYears = insights.availableYears
-			if case .year(let year) = self.period, year == insights.year {
+			if case .year(let year) = self.period, year == insights.year, InsightsFormat.yearlyPhase(year) == .open {
 				self.yearly = insights
 			}
 		}
@@ -134,13 +144,10 @@ struct InsightsView: View {
 
 	// MARK: - Picker
 
-	/// Whether the current real-world month has already reached December for `browsingYear` — i.e.
-	/// whether that year's December has necessarily happened (this year in December+, or any past year).
+	/// Whether `browsingYear` is offered at all: a past year always, the current one from November 1st (it
+	/// only counts down until December 1st), never before.
 	private var showsYearPill: Bool {
-		let currentYear = Calendar.current.component(.year, from: .now)
-		if self.browsingYear < currentYear { return true }
-		if self.browsingYear == currentYear { return Calendar.current.component(.month, from: .now) >= 12 }
-		return false
+		InsightsFormat.yearlyPhase(self.browsingYear) != .hidden
 	}
 
 	private func monthIdentifier(_ month: Int) -> String {
@@ -204,6 +211,11 @@ struct InsightsView: View {
 		do {
 			switch self.period {
 				case .year(let year):
+					// nothing to load while the year only counts down
+					guard InsightsFormat.yearlyPhase(year) == .open else {
+						self.loadError = nil
+						return
+					}
 					let insights = try await server.send(Insights.yearly(year: year)) as YearlyInsights
 					self.yearly = insights
 					self.monthly = nil
@@ -252,7 +264,7 @@ struct InsightsView: View {
 					.frame(maxWidth: .infinity)
 			}
 			.buttonStyle(.hollow())
-		} else if self.yearly != nil || self.monthly != nil {
+		} else if self.yearly != nil || self.monthly != nil, self.isShowingRealPeriod {
 			Button {
 				self.prepareShareImage()
 			} label: {
@@ -268,6 +280,12 @@ struct InsightsView: View {
 			.buttonStyle(.hollow())
 			.disabled(self.isPreparingShare)
 		}
+	}
+
+	/// False while the year on screen is only a countdown.
+	private var isShowingRealPeriod: Bool {
+		if case .year(let year) = self.period { return InsightsFormat.yearlyPhase(year) == .open }
+		return true
 	}
 
 	private var recapTitle: String {
@@ -315,6 +333,32 @@ struct InsightsView: View {
 			return RecapSummary(monthly: monthly)
 		}
 		return nil
+	}
+}
+
+// MARK: - Countdown
+
+/// The current year before December 1st: "Your Music Year" is not a recap yet, so this counts down to the day
+/// it opens (from November 1st).
+private struct YearCountdownBody: View {
+	let year: Int
+	var onOpen: () -> Void
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 14) {
+			Text(String(self.year))
+				.font(DTFont.serif(60))
+				.foregroundStyle(DTColor.textPrimary)
+
+			Text(String(localized: "music-year-countdown \(self.year)"))
+				.font(DTFont.system(15))
+				.foregroundStyle(DTColor.textPrimary.opacity(0.6))
+
+			ReleaseCountdown(releaseDate: InsightsFormat.yearlyUnlockDate(self.year), onReleased: self.onOpen)
+				.font(DTFont.serif(30))
+				.foregroundStyle(DTColor.textPrimary)
+		}
+		.frame(maxWidth: .infinity, alignment: .leading)
 	}
 }
 

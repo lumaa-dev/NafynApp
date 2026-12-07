@@ -16,7 +16,10 @@ struct LyricsPanel: View {
 	static let useSystemFontKey = "lyricsUseSystemFont"
 
 	/// Segments whose duration is at least this long get the glow + emphasis treatment.
-	public static let longThreshold: TimeInterval = 1.5
+	public static let longThreshold: TimeInterval = 0.8
+
+	/// Where the active lyric sits in the panel.
+	private static let activeAnchor = UnitPoint(x: 0.5, y: 0.35)
 
 	static func font(_ size: CGFloat, useSystemFont: Bool) -> Font {
 		useSystemFont ? DTFont.system(size, weight: .bold) : DTFont.serif(size).bold()
@@ -35,6 +38,13 @@ struct LyricsPanel: View {
 	@State private var isUserScrolling = false
 	@State private var clock = LyricsClock()
 	@State private var scrollResumeTask: Task<Void, Never>? = nil
+	@State private var followTask: Task<Void, Never>? = nil
+
+	/// What the playback clock means for the lyrics right now, kept by `LyricsTimeWatcher`: changed only when a line
+	/// starts or ends, a line's karaoke starts or stops moving, a break starts or ends, or playback pauses - never
+	/// on the clock's own 0.1 s ticks. The panel never reads the clock in its `body`: it used to, and was redrawn
+	/// ten times a second, menus included.
+	@State private var timeline = LyricsTimeline()
 
 	// MARK: Translation
 
@@ -87,6 +97,7 @@ struct LyricsPanel: View {
 	@ViewBuilder
 	private func lyricsView(_ lyrics: LyricsLayout) -> some View {
 		let activeBreak = self.activeBreak(in: lyrics)
+		let index = LyricsTimingIndex(lyrics, configuration: self.karaokeConfiguration)
 
 		ScrollViewReader { proxy in
 			ScrollView {
@@ -101,7 +112,7 @@ struct LyricsPanel: View {
 
 						VStack(alignment: .leading, spacing: 18) {
 							ForEach(paragraph.lines, id: \.id) { line in
-								self.lineView(line, synced: lyrics.isSynced)
+								self.lineView(line, synced: lyrics.isSynced, window: index.windows[line.id])
 									.id(line.id)
 								.simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in
 									self.heldLine = true
@@ -135,33 +146,17 @@ struct LyricsPanel: View {
 			.scrollEdgeEffectStyle(.soft, for: .all)
 			.simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in
 				self.markUserScrolling {
-					if let id = self.activeLineId(in: lyrics) {
-						withAnimation(.smooth(duration: 0.4)) {
-							proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: 0.35))
-						}
+					if let id = self.timeline.scrollTarget {
+						self.follow(id, proxy: proxy)
 					}
 				}
 			})
-			.onChange(of: self.activeLineId(in: lyrics)) { oldId, newId in
+			.background {
+				LyricsTimeWatcher(index: index, timeline: self.$timeline)
+			}
+			.onChange(of: self.timeline.scrollTarget) { _, newId in
 				guard let newId, !self.isUserScrolling else { return }
-				let leavingBreak = oldId.map { id in lyrics.paragraphs.contains { $0.breakBefore?.id == id } } ?? false
-				guard leavingBreak else {
-					withAnimation(.smooth(duration: 0.4)) {
-						proxy.scrollTo(newId, anchor: UnitPoint(x: 0.5, y: 0.35))
-					}
-					return
-				}
-				// the break leaves the content in this same update, but the scroll target would still be measured on
-				// the layout that holds it (the lyric one break lower), so the scroll overshot the lyric by the
-				// break's height. The lyric moves up into the break's place by itself: aim at it once the layout
-				// without the break exists.
-				Task { @MainActor in
-					try? await Task.sleep(for: .milliseconds(50))
-					guard !self.isUserScrolling, self.activeLineId(in: lyrics) == newId else { return }
-					withAnimation(.smooth(duration: 0.4)) {
-						proxy.scrollTo(newId, anchor: UnitPoint(x: 0.5, y: 0.35))
-					}
-				}
+				self.follow(newId, proxy: proxy)
 			}
 			.overlay(alignment: .topTrailing) {
 				Menu {
@@ -398,22 +393,33 @@ struct LyricsPanel: View {
 		}
 	}
 
-	/// The line being sung, or else the instrumental break playing.
-	private func activeLineId(in lyrics: LyricsLayout) -> String? {
-		let currentTime = PlaybackSource.currentTime
-		for paragraph in lyrics.paragraphs {
-			for line in paragraph.lines {
-				if currentTime >= line.startTime && currentTime < line.endTime {
-					return line.id
-				}
-			}
-		}
-		return self.activeBreak(in: lyrics)?.id
+	/// The instrumental break playing, if any.
+	private func activeBreak(in lyrics: LyricsLayout) -> LyricsLayout.Break? {
+		guard let id = self.timeline.activeBreakId else { return nil }
+		return lyrics.paragraphs.lazy.compactMap(\.breakBefore).first { $0.id == id }
 	}
 
-	private func activeBreak(in lyrics: LyricsLayout) -> LyricsLayout.Break? {
-		let currentTime = PlaybackSource.currentTime
-		return lyrics.paragraphs.lazy.compactMap(\.breakBefore).first { currentTime >= $0.startTime && currentTime < $0.endTime }
+	/// Scrolls the panel to the lyric (or break) now playing.
+	///
+	/// A break enters or leaves the content in the very update that moves the target: measured on that layout, the
+	/// scroll used to land a break's height past the lyric (an intro, mostly), and stay there until the next lyric.
+	/// So it waits for the new layout to exist, then aims again once the scroll and any transition have settled,
+	/// which puts back anything a layout change moved meanwhile.
+	private func follow(_ id: String, proxy: ScrollViewProxy) {
+		self.followTask?.cancel()
+		self.followTask = Task { @MainActor in
+			try? await Task.sleep(for: .milliseconds(60))
+			guard !Task.isCancelled, !self.isUserScrolling, self.timeline.scrollTarget == id else { return }
+			withAnimation(.smooth(duration: 0.4)) {
+				proxy.scrollTo(id, anchor: Self.activeAnchor)
+			}
+
+			try? await Task.sleep(for: .milliseconds(480))
+			guard !Task.isCancelled, !self.isUserScrolling, self.timeline.scrollTarget == id else { return }
+			withAnimation(.smooth(duration: 0.3)) {
+				proxy.scrollTo(id, anchor: Self.activeAnchor)
+			}
+		}
 	}
 
 	/// The countdown of an instrumental break, as tall as a line of lyrics and placed like one.
@@ -423,17 +429,16 @@ struct LyricsPanel: View {
 			startTime: pause.startTime,
 			endTime: pause.endTime,
 			lyricFont: Self.font(32, useSystemFont: self.useSystemFont),
-			isPaused: !PlaybackSource.isPlaying,
+			isPaused: !self.timeline.isPlaying,
 			time: { clock.time(at: $0) }
 		)
 	}
 
 	@ViewBuilder
-	private func lineView(_ line: LyricsLayout.Line, synced: Bool) -> some View {
-		let currentTime = PlaybackSource.currentTime
+	private func lineView(_ line: LyricsLayout.Line, synced: Bool, window: ClosedRange<Double>?) -> some View {
 		let isBackground = line.isBackground
 		let isAlt = line.isAlt
-		let isActive = currentTime >= line.startTime && currentTime < line.endTime
+		let isActive = self.timeline.activeLineIds.contains(line.id)
 		let sizeMultiplier: CGFloat = isBackground ? 0.75 : 1.0
 
 		Button {
@@ -459,7 +464,7 @@ struct LyricsPanel: View {
 						KaraokeText.text(words)
 							.font(Self.font(isBackground ? 22 : 32, useSystemFont: self.useSystemFont))
 							.foregroundStyle(DTColor.textPrimary),
-						clock: self.karaokeClock(for: words, at: currentTime),
+						clock: self.karaokeClock(for: line.id, window: window),
 						configuration: self.karaokeConfiguration
 					)
 					.multilineTextAlignment(isAlt ? .trailing : .leading)
@@ -508,17 +513,115 @@ struct LyricsPanel: View {
 	}
 
 	/// Only a line whose words are moving reads the clock every frame; the others are drawn once, all unlit
-	/// before their window and all lit after it.
-	private func karaokeClock(for words: [KaraokeWord], at currentTime: TimeInterval) -> KaraokeText.Clock {
-		guard let window = KaraokeTiming.animationInterval(for: words.compactMap(\.timing), configuration: self.karaokeConfiguration) else {
-			return .fixed(currentTime)
+	/// before their window and all lit after it. Which side of its window a still line is on cannot change until the
+	/// watcher reports a window starting or ending, so the time it reported last tells.
+	private func karaokeClock(for lineId: String, window: ClosedRange<Double>?) -> KaraokeText.Clock {
+		guard let window else { return .fixed(self.timeline.time) }
+		if self.timeline.liveLineIds.contains(lineId) {
+			let clock = self.clock
+			return .live(isPaused: !self.timeline.isPlaying, time: { clock.time(at: $0) })
 		}
-		// `currentTime` is up to one tick behind what the live clock shows
+		return self.timeline.time < window.lowerBound ? .fixed(window.lowerBound - 1) : .fixed(window.upperBound + 1)
+	}
+}
+
+/// The lyrics' timing, worked out once per layout: when each line is sung and when its karaoke moves.
+struct LyricsTimingIndex: Equatable {
+	struct Span: Equatable {
+		let id: String
+		let start: TimeInterval
+		let end: TimeInterval
+	}
+
+	/// Every line, in reading order.
+	let lines: [Span]
+	/// Every instrumental break.
+	let breaks: [Span]
+	/// When anything of a line's karaoke moves (lines with timed words only).
+	let windows: [String: ClosedRange<Double>]
+
+	init(_ lyrics: LyricsLayout, configuration: KaraokeConfiguration) {
+		var lines: [Span] = []
+		var breaks: [Span] = []
+		var windows: [String: ClosedRange<Double>] = [:]
+		for paragraph in lyrics.paragraphs {
+			if let pause = paragraph.breakBefore {
+				breaks.append(Span(id: pause.id, start: pause.startTime, end: pause.endTime))
+			}
+			for line in paragraph.lines {
+				lines.append(Span(id: line.id, start: line.startTime, end: line.endTime))
+				let timings = line.segments.map { WordTiming(start: $0.startTime, duration: $0.endTime - $0.startTime) }
+				if let window = KaraokeTiming.animationInterval(for: timings, configuration: configuration) {
+					windows[line.id] = window
+				}
+			}
+		}
+		self.lines = lyrics.isSynced ? lines : []
+		self.breaks = breaks
+		self.windows = lyrics.isSynced ? windows : [:]
+	}
+}
+
+/// What the clock means for the lyrics, at the last moment any of it changed.
+struct LyricsTimeline: Equatable {
+	var activeLineIds: Set<String> = []
+	/// Lines whose karaoke is moving: they read the clock every frame.
+	var liveLineIds: Set<String> = []
+	var activeBreakId: String? = nil
+	/// The line being sung (the first, when a background vocal overlaps it), else the break playing.
+	var scrollTarget: String? = nil
+	var isPlaying = false
+	/// The playback time when this was worked out.
+	var time: TimeInterval = 0
+
+	/// Everything but `time`: what the panel draws differently.
+	func sameState(as other: LyricsTimeline) -> Bool {
+		self.activeLineIds == other.activeLineIds
+			&& self.liveLineIds == other.liveLineIds
+			&& self.activeBreakId == other.activeBreakId
+			&& self.scrollTarget == other.scrollTarget
+			&& self.isPlaying == other.isPlaying
+	}
+
+	static func at(_ time: TimeInterval, isPlaying: Bool, index: LyricsTimingIndex) -> LyricsTimeline {
+		// `time` is up to one tick behind what the live clock shows
 		let margin = LyricsClock.maximumExtrapolation
-		if currentTime < window.lowerBound - margin { return .fixed(window.lowerBound - 1) }
-		if currentTime > window.upperBound + margin { return .fixed(window.upperBound + 1) }
-		let clock = self.clock
-		return .live(isPaused: !PlaybackSource.isPlaying, time: { clock.time(at: $0) })
+		var timeline = LyricsTimeline(isPlaying: isPlaying, time: time)
+		for line in index.lines where time >= line.start && time < line.end {
+			timeline.activeLineIds.insert(line.id)
+			if timeline.scrollTarget == nil { timeline.scrollTarget = line.id }
+		}
+		for (id, window) in index.windows where time >= window.lowerBound - margin && time <= window.upperBound + margin {
+			timeline.liveLineIds.insert(id)
+		}
+		timeline.activeBreakId = index.breaks.first { time >= $0.start && time < $0.end }?.id
+		if timeline.scrollTarget == nil { timeline.scrollTarget = timeline.activeBreakId }
+		return timeline
+	}
+}
+
+/// Reads the playback clock (its own `body`, which draws nothing, is the only thing redrawn on every tick) and
+/// hands `LyricsPanel` a new `LyricsTimeline` only when something it draws changes.
+private struct LyricsTimeWatcher: View {
+	let index: LyricsTimingIndex
+	@Binding var timeline: LyricsTimeline
+
+	var body: some View {
+		let time = PlaybackSource.currentTime
+		let isPlaying = PlaybackSource.isPlaying
+		Color.clear
+			.allowsHitTesting(false)
+			.accessibilityHidden(true)
+			.onChange(of: TickKey(time: time, isPlaying: isPlaying, index: self.index), initial: true) { _, key in
+				let next = LyricsTimeline.at(key.time, isPlaying: key.isPlaying, index: key.index)
+				if !next.sameState(as: self.timeline) { self.timeline = next }
+			}
+	}
+
+	private struct TickKey: Equatable {
+		let time: TimeInterval
+		let isPlaying: Bool
+		let index: LyricsTimingIndex
 	}
 }
 

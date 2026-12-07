@@ -8,6 +8,33 @@ import Safyn
 /// Every Insights period is a plain string in the API's own format (`YYYY-MM` months, `YYYY-Www` ISO
 /// weeks), so parsing/printing them lives here rather than being re-derived per screen.
 enum InsightsFormat {
+	/// When a year's yearly insights may be shown. The current year is hidden until December 1st; from
+	/// November 1st it only counts down to that day. Past years are always open. Same rule, same dates as
+	/// the web (`yearlyPhase` in `yearlyInsights.ts`) and Android: the viewer's own calendar and zone.
+	enum YearlyPhase {
+		case hidden, countdown, open
+	}
+
+	static func yearlyPhase(_ year: Int, now: Date = .now) -> YearlyPhase {
+		let components = Calendar.current.dateComponents([.year, .month], from: now)
+		let currentYear = components.year ?? year
+		if year < currentYear { return .open }
+		if year > currentYear { return .hidden }
+
+		let month = components.month ?? 1
+		if month >= 12 { return .open }
+		if month >= 11 { return .countdown }
+		return .hidden
+	}
+
+	/// The API-style date (UTC midnight of the calendar day) a year opens on, December 1st, for
+	/// ``ReleaseCountdown``, which rebuilds it as local midnight.
+	static func yearlyUnlockDate(_ year: Int) -> Date {
+		var utc = Calendar(identifier: .gregorian)
+		utc.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+		return utc.date(from: DateComponents(year: year, month: 12, day: 1)) ?? .now
+	}
+
 	/// Minutes as a compact "12h 34m" (or "34m" under an hour), for the headline totals.
 	static func minutes(_ total: Int) -> String {
 		let hours = total / 60

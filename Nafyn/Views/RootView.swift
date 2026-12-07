@@ -103,6 +103,8 @@ struct RootView: View {
 				case .active:
 					PushManager.shared.appDidBecomeActive()
 					UnityEngine.shared.appDidBecomeActive()
+					// notifications may have been read on another device meanwhile
+					Task { await NotificationInbox.shared.refresh() }
 				case .background:
 					PlayerEngine.shared.persistNow()
 					UnityEngine.shared.appDidEnterBackground()

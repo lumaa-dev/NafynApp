@@ -601,7 +601,8 @@ final class PlayerEngine: NSObject {
 	///   - startAt: where in the song it begins.
 	///   - attempt: how many times this song already failed to start; a retry is not a new listen.
 	private func startCurrentItem(autoplay: Bool = true, startAt: TimeInterval = 0, attempt: Int = 0) {
-		guard let track = self.currentTrack, let url = self.streamURL(for: track) else { return }
+		// the last-resort attempts also give up on the seekable copy, in case it is what fails to play
+		guard let track = self.currentTrack, let url = self.streamURL(for: track, seekable: attempt < 2) else { return }
 
 		let isRetry = attempt > 0
 		if !isRetry {
@@ -624,6 +625,8 @@ final class PlayerEngine: NSObject {
 			let loader = ChunkedStreamLoader(remoteURL: url, duration: track.duration) { [weak self] in
 				let seconds = self?.player?.currentTime().seconds ?? 0
 				return seconds.isFinite ? max(seconds, 0) : 0
+			} isStarved: { [weak self] in
+				self?.player?.timeControlStatus == .waitingToPlayAtSpecifiedRate
 			}
 			loader.attach(to: asset)
 			self.chunkLoader = loader
@@ -800,7 +803,10 @@ final class PlayerEngine: NSObject {
 		}
 	}
 
-	private func streamURL(for track: MediaRow) -> URL? {
+	/// - Parameter seekable: asks the server for the copy with a seek table (`?seekable=1`). Without one AVFoundation
+	///   guesses where a time sits in an MP3 or FLAC, and after a seek the audio plays seconds away from `currentTime`
+	///   (slider, lyrics and end of song all wrong). A server too old to know the parameter sends the original file.
+	private func streamURL(for track: MediaRow, seekable: Bool) -> URL? {
 		// Offline-downloaded tracks play straight from disk — this is what makes airplane-mode
 		// playback actually work, and it skips the network entirely even when it isn't needed.
 		if let localURL = DownloadManager.shared.localFileURL(for: track.id) {
@@ -812,8 +818,12 @@ final class PlayerEngine: NSObject {
 		let endpoint = Library.stream(id: track.id, token: server.authToken)
 		guard var components = URLComponents(url: server.instance.baseURL, resolvingAgainstBaseURL: false) else { return nil }
 		components.path += endpoint.path
-		if !endpoint.queries.isEmpty {
-			components.queryItems = endpoint.queries
+		var queries = endpoint.queries
+		if seekable {
+			queries.append(URLQueryItem(name: "seekable", value: "1"))
+		}
+		if !queries.isEmpty {
+			components.queryItems = queries
 		}
 		return components.url
 	}

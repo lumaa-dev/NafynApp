@@ -4,6 +4,36 @@ import Foundation
 import UIKit
 import Safyn
 
+/// At most a few cover downloads at once. Every distinct cover on screen used to start its own request the moment it
+/// appeared, so scrolling a library grid queued dozens of them in front of everything else on the same connection
+/// pool - the audio chunks of the song playing, the next page of the list - and playback stalled while covers loaded.
+/// The ones that wait are served in the order they asked.
+private actor CoverFetchGate {
+	private let limit: Int
+	private var running = 0
+	private var waiting: [CheckedContinuation<Void, Never>] = []
+
+	init(limit: Int) {
+		self.limit = limit
+	}
+
+	func enter() async {
+		if self.running < self.limit {
+			self.running += 1
+			return
+		}
+		await withCheckedContinuation { self.waiting.append($0) }
+	}
+
+	func leave() {
+		if self.waiting.isEmpty {
+			self.running -= 1
+		} else {
+			self.waiting.removeFirst().resume()
+		}
+	}
+}
+
 /// Loads covers from the server (`Library.coverArt`) and keeps what it loaded in memory. The covers Nafyn
 /// hands out are relative paths, so the request is built from the current session's server URL and token.
 ///
@@ -25,6 +55,7 @@ final class CoverArtLoader: @unchecked Sendable {
 	private var inFlight: [String: Task<Data?, Never>] = [:]
 	private var missing: Set<String> = []
 
+	private let gate = CoverFetchGate(limit: 4)
 	private let dataCache = NSCache<NSString, NSData>()
 	private let imageCache = NSCache<NSString, UIImage>()
 
@@ -102,6 +133,9 @@ final class CoverArtLoader: @unchecked Sendable {
 		if let image {
 			let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
 			self.imageCache.setObject(image, forKey: key, cost: cost)
+			// every view showing this cover redraws now, not only the one whose task asked for it
+			let cacheKey = reference.cacheKey
+			Task { @MainActor in CoverSlots.shared.didLoad(cacheKey) }
 		}
 		return image
 	}
@@ -149,8 +183,18 @@ final class CoverArtLoader: @unchecked Sendable {
 		defer { self.lock.withLock { _ = self.inFlight.removeValue(forKey: key) } }
 
 		for attempt in 1...Self.maxAttempts {
+			// only the request itself holds a place: the pauses between attempts do not
+			await self.gate.enter()
+			let result: Result<Data, Error>
 			do {
-				let data = try await server.sendRaw(reference.endpoint)
+				result = .success(try await server.sendRaw(reference.endpoint))
+			} catch {
+				result = .failure(error)
+			}
+			await self.gate.leave()
+
+			do {
+				let data = try result.get()
 				guard !data.isEmpty else { return nil }
 				self.dataCache.setObject(data as NSData, forKey: key as NSString, cost: data.count)
 				return data
@@ -169,6 +213,42 @@ final class CoverArtLoader: @unchecked Sendable {
 			}
 		}
 		return nil
+	}
+}
+
+/// One observable slot per cover, so that *every* view showing a cover is redrawn the moment it is loaded.
+///
+/// A list of tracks from one album shows the same cover on many rows, and the loader fetches it once for all of
+/// them. Each `CoverImage` used to learn about it only through its own `.task`: a row whose task was cancelled
+/// and restarted by the list (cell reuse while scrolling, a row laid out before the loader was bound) or that
+/// checked the cache a moment too early had nothing left to redraw it, and stayed a grey square while the first
+/// row showed the cover. Reading `generation(for:)` in `body` makes the cover's arrival redraw them all - and only
+/// the views of that cover, since each key has its own observable slot.
+@MainActor
+final class CoverSlots {
+	static let shared = CoverSlots()
+
+	@Observable
+	final class Slot {
+		var generation = 0
+	}
+
+	private var slots: [String: Slot] = [:]
+	private init() {}
+
+	func generation(for key: String) -> Int {
+		self.slot(key).generation
+	}
+
+	func didLoad(_ key: String) {
+		self.slot(key).generation += 1
+	}
+
+	private func slot(_ key: String) -> Slot {
+		if let slot = self.slots[key] { return slot }
+		let slot = Slot()
+		self.slots[key] = slot
+		return slot
 	}
 }
 

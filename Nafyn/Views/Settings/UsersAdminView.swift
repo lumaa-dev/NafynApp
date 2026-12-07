@@ -41,7 +41,10 @@ struct UsersAdminView: View {
 		.navigationTitle(String(localized: "users"))
 		.sheet(item: self.$editingUser) { user in
 			EditUserSheet(user: user) { updated in
-				self.paginator?.update(id: updated.id) { $0 = updated }
+				// the update's answer is a plain account: the row keeps what the list said about editing it
+				self.paginator?.update(id: updated.id) { row in
+					row = NafynUser(id: updated.id, username: updated.username, displayName: updated.displayName, avatar: updated.avatar, permissions: updated.permissions, listenBrainz: updated.listenBrainz, discogs: updated.discogs, manageable: row.manageable)
+				}
 			} onDeleted: {
 				self.paginator?.remove(where: { $0.id == user.id })
 			}
@@ -50,7 +53,9 @@ struct UsersAdminView: View {
 
 	@ViewBuilder
 	private func row(_ user: NafynUser) -> some View {
-		let canManage = self.currentUserId.map { Permissions.canManageAccount(actorId: $0, actorPermissions: self.currentPermissions, targetId: user.id, targetPermissions: user.permissions) } ?? false
+		// the server says which accounts the caller may edit (`manageable`, it knows things no client is told);
+		// an older server sends nothing, and the public rule decides
+		let canManage = user.manageable ?? self.currentUserId.map { Permissions.canManageAccount(actorId: $0, actorPermissions: self.currentPermissions, targetId: user.id, targetPermissions: user.permissions) } ?? false
 
 		Button {
 			guard canManage else { return }
@@ -132,6 +137,7 @@ private struct EditUserSheet: View {
 		(.manageMusic, "manage-music"),
 		(.manageNotifications, "manage-notifications"),
 		(.manageWebhooks, "manage-webhooks"),
+		(.createNotifications, "create-notifications"),
 		(.admin, "admin"),
 	]
 
