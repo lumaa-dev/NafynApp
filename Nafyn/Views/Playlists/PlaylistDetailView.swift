@@ -488,14 +488,14 @@ struct PlaylistReorderSheet: View {
 			List {
 				ForEach(self.entries, id: \.entryId) { entry in
 					TrackRow(coverURL: entry.media.listCoverURL, title: entry.media.title, subtitle: entry.media.artistName, duration: entry.media.duration)
-						.listRowBackground(Color.clear)
+						.sheetRows()
 				}
 				.onMove { from, to in
 					self.entries.move(fromOffsets: from, toOffset: to)
 					self.onMove(from, to)
 				}
 			}
-			.listStyle(.plain)
+			.listStyle(.insetGrouped)
 			.scrollContentBackground(.hidden)
 			.environment(\.editMode, .constant(.active))
 			.background(DTColor.background.ignoresSafeArea())

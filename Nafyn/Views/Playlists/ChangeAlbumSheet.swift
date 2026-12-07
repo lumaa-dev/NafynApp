@@ -78,7 +78,7 @@ private struct ChangeAlbumLibraryStep: View {
 					.foregroundStyle(DTColor.textPrimary)
 			}
 			.tint(Color.primary)
-			.listRowBackground(Color.clear)
+			.sheetRows()
 
 			if let paginator {
 				ForEach(paginator.items) { album in
@@ -87,14 +87,14 @@ private struct ChangeAlbumLibraryStep: View {
 					} label: {
 						self.row(album)
 					}
-					.listRowBackground(Color.clear)
+					.sheetRows()
 					.onAppear { paginator.loadNextPageIfNeeded(currentItem: album) }
 				}
 
 				if paginator.isLoadingPage {
 					SkeletonTrackRows(count: paginator.items.isEmpty ? 6 : 2)
 						.listRowSeparator(.hidden)
-						.listRowBackground(Color.clear)
+						.sheetRows()
 				} else if let error = paginator.error, paginator.items.isEmpty {
 					Text(error.localizedDescription)
 						.font(DTFont.system(16))
@@ -114,10 +114,10 @@ private struct ChangeAlbumLibraryStep: View {
 			} else {
 				SkeletonTrackRows(count: 6)
 					.listRowSeparator(.hidden)
-					.listRowBackground(Color.clear)
+					.sheetRows()
 			}
 		}
-		.listStyle(.plain)
+		.listStyle(.insetGrouped)
 		.scrollContentBackground(.hidden)
 		.scrollEdgeEffectStyle(.soft, for: .all)
 		.contentColumn()
@@ -227,7 +227,7 @@ private struct ChangeAlbumSearchStep: View {
 			if self.isSearching && self.albums.isEmpty {
 				SkeletonTrackRows(count: 5)
 					.listRowSeparator(.hidden)
-					.listRowBackground(Color.clear)
+					.sheetRows()
 			} else if self.hasSearched && self.albums.isEmpty {
 				Text("no-results")
 					.font(DTFont.system(18))
@@ -245,10 +245,10 @@ private struct ChangeAlbumSearchStep: View {
 					self.row(album)
 				}
 				.disabled(self.movingTo != nil || NetworkMonitor.shared.isOffline)
-				.listRowBackground(Color.clear)
+				.sheetRows()
 			}
 		}
-		.listStyle(.plain)
+		.listStyle(.insetGrouped)
 		.scrollContentBackground(.hidden)
 		.scrollEdgeEffectStyle(.soft, for: .all)
 		.contentColumn()

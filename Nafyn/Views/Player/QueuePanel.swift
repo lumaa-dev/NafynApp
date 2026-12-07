@@ -40,7 +40,6 @@ struct QueuePanel: View {
 								self.row(track, highlighted: false)
 							}
 							.buttonStyle(.plain)
-							.listRowBackground(Color.clear)
 						}
 					} header: {
 						self.sectionTitle("queue-history")
@@ -68,7 +67,6 @@ struct QueuePanel: View {
 								self.row(queue[index], highlighted: false)
 							}
 							.buttonStyle(.plain)
-							.listRowBackground(Color.clear)
 							.swipeActions {
 								Button(role: .destructive) {
 									if PlaybackSource.isRemote {
@@ -95,7 +93,7 @@ struct QueuePanel: View {
 					self.sectionTitle("playing-next")
 				}
 			}
-			.listStyle(.plain)
+			.listStyle(.insetGrouped)
 			.scrollContentBackground(.hidden)
 			// the soft edge effect is the small smooth gradient on the panel's top and bottom edges
 			.scrollEdgeEffectStyle(.soft, for: .all)

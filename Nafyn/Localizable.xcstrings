@@ -99,6 +99,26 @@
         }
       }
     },
+    "%@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@, %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@, %3$@"
+          }
+        }
+      }
+    },
     "%@/s" : {
       "comment" : "download speed unit, e.g. 3.2 MB/s",
       "localizations" : {
@@ -346,6 +366,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld titres"
+          }
+        }
+      }
+    },
+    "%lld/%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld/%2$lld"
           }
         }
       }
@@ -7153,6 +7183,7 @@
       }
     },
     "notification-from %@" : {
+      "comment" : "Who wrote a hand-written notification",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -7167,8 +7198,7 @@
             "value" : "De %@"
           }
         }
-      },
-      "comment" : "Who wrote a hand-written notification"
+      }
     },
     "notification-from-deleted" : {
       "extractionState" : "manual",
@@ -7205,6 +7235,7 @@
       }
     },
     "notification-unread" : {
+      "comment" : "Spoken before an unread notification",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -7219,8 +7250,7 @@
             "value" : "Non lue"
           }
         }
-      },
-      "comment" : "Spoken before an unread notification"
+      }
     },
     "notifications" : {
       "localizations" : {
@@ -9741,6 +9771,7 @@
       }
     },
     "swipe-read" : {
+      "comment" : "Swipe action on a notification: one word",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -9755,10 +9786,10 @@
             "value" : "Lue"
           }
         }
-      },
-      "comment" : "Swipe action on a notification: one word"
+      }
     },
     "swipe-unread" : {
+      "comment" : "Swipe action on a notification: one word",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -9773,8 +9804,7 @@
             "value" : "Non lue"
           }
         }
-      },
-      "comment" : "Swipe action on a notification: one word"
+      }
     },
     "switch" : {
       "comment" : "button to switch to another saved account (SettingsView)",

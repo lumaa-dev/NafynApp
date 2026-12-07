@@ -102,8 +102,9 @@ struct AppleMusicImportSheet: View {
 					case .loadingPlaylists:
 						List {
 							SkeletonTrackRows(showsCover: false)
+								.sheetRows()
 						}
-						.listStyle(.plain)
+						.listStyle(.insetGrouped)
 
 					case .pickingPlaylist(let playlists):
 						self.playlistPicker(playlists)
@@ -179,8 +180,9 @@ struct AppleMusicImportSheet: View {
 				}
 				.tint(Color.primary)
 				.disabled(NetworkMonitor.shared.isOffline)
+				.sheetRows()
 			}
-			.listStyle(.plain)
+			.listStyle(.insetGrouped)
 			.scrollContentBackground(.hidden)
 		}
 	}

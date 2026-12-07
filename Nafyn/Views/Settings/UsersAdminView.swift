@@ -20,9 +20,8 @@ struct UsersAdminView: View {
 			} else {
 				List {
 					SkeletonTrackRows()
-						.listRowBackground(Color.clear)
 				}
-				.listStyle(.plain)
+				.listStyle(.insetGrouped)
 				.scrollContentBackground(.hidden)
 			}
 		}

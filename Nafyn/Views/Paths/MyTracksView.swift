@@ -38,14 +38,12 @@ struct MyTracksView: View {
 				List {
 					ForEach(self.mergedTracks) { track in
 						self.row(track)
-							.listRowBackground(Color.clear)
 							.onAppear { paginator.loadNextPageIfNeeded(currentItem: track) }
 					}
 
 					if paginator.isLoadingPage {
 						SkeletonTrackRows(count: self.mergedTracks.isEmpty ? 8 : 2)
 							.listRowSeparator(.hidden)
-							.listRowBackground(Color.clear)
 					}
 
 					if self.mergedTracks.isEmpty, self.isSearching, !paginator.isLoadingPage, paginator.error == nil {
@@ -76,7 +74,7 @@ struct MyTracksView: View {
 						.listRowBackground(Color.clear)
 					}
 				}
-				.listStyle(.plain)
+				.listStyle(.insetGrouped)
 				.scrollContentBackground(.hidden)
 				.scrollEdgeEffectStyle(.soft, for: .all)
 				.contentColumn()
@@ -87,9 +85,8 @@ struct MyTracksView: View {
 			} else {
 				List {
 					SkeletonTrackRows()
-						.listRowBackground(Color.clear)
 				}
-				.listStyle(.plain)
+				.listStyle(.insetGrouped)
 				.scrollContentBackground(.hidden)
 			}
 		}

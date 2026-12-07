@@ -31,14 +31,16 @@ struct AddToPlaylistSheet: View {
 						.disabled(self.isAdding)
 						.accessibilityAddTraits(self.selected.contains(playlist.id) ? .isSelected : [])
 						.onAppear { paginator.loadNextPageIfNeeded(currentItem: playlist) }
+						.sheetRows()
 					}
-					.listStyle(.plain)
+					.listStyle(.insetGrouped)
 					.scrollEdgeEffectStyle(.soft, for: .all)
 				} else {
 					List {
 						SkeletonTrackRows()
+							.sheetRows()
 					}
-					.listStyle(.plain)
+					.listStyle(.insetGrouped)
 				}
 			}
 			.background(DTColor.background.ignoresSafeArea())

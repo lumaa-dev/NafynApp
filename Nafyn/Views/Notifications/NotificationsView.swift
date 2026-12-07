@@ -35,7 +35,6 @@ struct NotificationsView: View {
 		List {
 			if !self.didLoad {
 				SkeletonTrackRows()
-					.listRowBackground(Color.clear)
 			} else if self.items.isEmpty, let loadError {
 				// DESIGN.md "Error messages": where the list should have been
 				Text(loadError.localizedDescription)
@@ -58,7 +57,7 @@ struct NotificationsView: View {
 				}
 			}
 		}
-		.listStyle(.plain)
+		.listStyle(.insetGrouped)
 		.scrollContentBackground(.hidden)
 		.contentColumn()
 		.background(DTColor.background.ignoresSafeArea())
@@ -89,6 +88,9 @@ struct NotificationsView: View {
 				}
 
 				if self.canCreate {
+					// filter and compose are unrelated: not one shared glass group
+					ToolbarSpacer(.fixed, placement: .primaryAction)
+
 					ToolbarItem(placement: .primaryAction) {
 						Button {
 							self.isComposing = true
@@ -159,11 +161,15 @@ struct NotificationsView: View {
 		.buttonStyle(.plain)
 		// DESIGN.md "Library": a selected row has no check box, a highlight and an outline say it
 		.listRowBackground(
-			RoundedRectangle(cornerRadius: 10)
-				.fill(isSelected ? DTColor.textPrimary.opacity(0.15) : (notification.read ? Color.clear : DTColor.textPrimary.opacity(0.06)))
-				.strokeBorder(isSelected ? DTColor.textPrimary : Color.clear, lineWidth: 2)
-				.padding(.vertical, 2)
-				.animation(DTMotion.toolbar, value: isSelected)
+			ZStack {
+				Color(.secondarySystemGroupedBackground)
+
+				RoundedRectangle(cornerRadius: 10)
+					.fill(isSelected ? DTColor.textPrimary.opacity(0.15) : (notification.read ? Color.clear : DTColor.textPrimary.opacity(0.06)))
+					.strokeBorder(isSelected ? DTColor.textPrimary : Color.clear, lineWidth: 2)
+					.padding(.vertical, 2)
+					.animation(DTMotion.toolbar, value: isSelected)
+			}
 		)
 		.accessibilityAddTraits(self.selection.isActive && isSelected ? .isSelected : [])
 		.swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -174,14 +180,14 @@ struct NotificationsView: View {
 					} label: {
 						Label(String(localized: "swipe-unread"), systemImage: "envelope.badge")
 					}
-					.tint(DTColor.buttonFilled)
+					.tint(Color.blue)
 				} else {
 					Button {
 						self.mark([notification.id], read: true)
 					} label: {
 						Label(String(localized: "swipe-read"), systemImage: "envelope.open")
 					}
-					.tint(DTColor.buttonFilled)
+					.tint(Color.blue)
 				}
 			}
 		}

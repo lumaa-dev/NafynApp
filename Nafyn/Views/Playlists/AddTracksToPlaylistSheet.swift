@@ -25,14 +25,16 @@ struct AddTracksToPlaylistSheet: View {
 					List(paginator.items) { track in
 						self.row(track)
 							.onAppear { paginator.loadNextPageIfNeeded(currentItem: track) }
+							.sheetRows()
 					}
-					.listStyle(.plain)
+					.listStyle(.insetGrouped)
 					.scrollEdgeEffectStyle(.soft, for: .all)
 				} else {
 					List {
 						SkeletonTrackRows(showsCover: false)
+							.sheetRows()
 					}
-					.listStyle(.plain)
+					.listStyle(.insetGrouped)
 				}
 			}
 			.background(DTColor.background.ignoresSafeArea())

@@ -255,10 +255,10 @@ struct LyricsShareSheet: View {
 					.tint(Color.primary)
 					.disabled(!isSelected && !self.fits(line))
 					.accessibilityAddTraits(isSelected ? .isSelected : [])
-					.listRowBackground(Color.clear)
+					.sheetRows()
 				}
 			}
-			.listStyle(.plain)
+			.listStyle(.insetGrouped)
 			.scrollContentBackground(.hidden)
 			.background(DTColor.background.ignoresSafeArea())
 			.safeAreaInset(edge: .bottom) {

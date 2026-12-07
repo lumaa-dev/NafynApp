@@ -14,14 +14,12 @@ struct PaginatedList<Item: Codable & Sendable & Identifiable & Hashable, RowCont
 		List {
 			ForEach(self.paginator.items) { item in
 				self.row(item)
-					.listRowBackground(Color.clear)
 					.onAppear { self.paginator.loadNextPageIfNeeded(currentItem: item) }
 			}
 
 			if self.paginator.isLoadingPage {
 				SkeletonTrackRows(count: self.paginator.items.isEmpty ? 8 : 2)
 					.listRowSeparator(.hidden)
-					.listRowBackground(Color.clear)
 			}
 
 			if let error = self.paginator.error, self.paginator.items.isEmpty {
@@ -42,7 +40,7 @@ struct PaginatedList<Item: Codable & Sendable & Identifiable & Hashable, RowCont
 				.listRowBackground(Color.clear)
 			}
 		}
-		.listStyle(.plain)
+		.listStyle(.insetGrouped)
 		.scrollContentBackground(.hidden)
 		.scrollEdgeEffectStyle(.soft, for: .all)
 		.contentColumn()
