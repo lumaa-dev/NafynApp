@@ -41,9 +41,6 @@ struct LibraryView: View {
 					.tint(Color.primary)
 				}
 
-				// the profile and the settings have nothing to do with one another
-				ToolbarSpacer(.fixed, placement: .primaryAction)
-
 				ToolbarItem(placement: .primaryAction) {
 					Button {
 						Navigator.shared.send(to: .notifications)
@@ -56,6 +53,9 @@ struct LibraryView: View {
 					.badge(NotificationInbox.shared.unread)
 					.accessibilityValue(NotificationInbox.shared.unread > 0 ? String(localized: "unread-notifications-\(NotificationInbox.shared.unread)") : "")
 				}
+
+				// the profile and the settings have nothing to do with one another
+				ToolbarSpacer(.fixed, placement: .primaryAction)
 
 				ToolbarItem(placement: .primaryAction) {
 					Button {
