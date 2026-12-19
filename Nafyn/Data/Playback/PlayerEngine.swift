@@ -125,10 +125,17 @@ final class PlayerEngine: NSObject {
 	private(set) var volume: Double = 1
 	private(set) var isMuted = false
 
-	/// Queue indices in shuffled playback order, current track pinned first — only consulted by
-	/// `next()`/`prev()` while `shuffleEnabled` is `true`. Recomputed on toggle and on any queue mutation
-	/// while shuffle stays on, so it's always in sync with `queue`'s current contents.
+	/// Queue indices in shuffled playback order: the songs already heard, then the current one, then what is left.
+	/// Only consulted by `next()`/`prev()` while `shuffleEnabled` is `true`. Drawn when shuffle is turned on or a
+	/// queue is started; queue edits adjust it in place, so they never bring a heard song back.
 	private var shuffledOrder: [Int] = []
+
+	/// The songs heard from the current source (the album, playlist or list the queue was started from), oldest
+	/// first: a shuffle of that source leaves them out. Unrelated to ``history``, which spans every source.
+	@ObservationIgnored private var playedIds: [String] = []
+	/// What ``playedIds`` belongs to: the record context's key, or else the set of songs that were started.
+	@ObservationIgnored private var sourceKey: String? = nil
+	@ObservationIgnored private var sourceIds: Set<String> = []
 
 	var currentTrack: MediaRow? {
 		self.queue.indices.contains(self.currentIndex) ? self.queue[self.currentIndex] : nil
@@ -306,8 +313,22 @@ final class PlayerEngine: NSObject {
 
 	// MARK: - Playback control
 
-	func play(_ track: MediaRow, queue: [MediaRow]? = nil, recordContext: RecordContext? = nil) {
-		if let queue, let index = queue.firstIndex(where: { $0.id == track.id }) {
+	/// - Parameter shuffled: `queue` is a freshly shuffled source ("Shuffle"): the songs already heard from it go
+	///   behind the current one, and playback starts on one that was not (`track` is ignored).
+	func play(_ track: MediaRow, queue: [MediaRow]? = nil, recordContext: RecordContext? = nil, shuffled: Bool = false) {
+		let source = queue ?? [track]
+		let key = recordContext.map { "\($0.type.rawValue):\($0.refId)" }
+		let ids = Set(source.map(\.id))
+		let isSameSource = key == nil ? self.sourceKey == nil && ids == self.sourceIds : key == self.sourceKey
+		if !isSameSource {
+			self.playedIds = []
+		}
+		self.sourceKey = key
+		self.sourceIds = ids
+
+		if shuffled, let queue, !queue.isEmpty {
+			self.startShuffledQueue(queue)
+		} else if let queue, let index = queue.firstIndex(where: { $0.id == track.id }) {
 			self.queue = queue
 			self.currentIndex = index
 		} else {
@@ -363,6 +384,7 @@ final class PlayerEngine: NSObject {
 			if position + 1 < self.shuffledOrder.count {
 				self.currentIndex = self.shuffledOrder[position + 1]
 			} else if self.repeatMode == .queue {
+				self.playedIds = []
 				self.currentIndex = self.shuffledOrder[0]
 			} else {
 				self.stop()
@@ -375,6 +397,7 @@ final class PlayerEngine: NSObject {
 		if self.currentIndex + 1 < self.queue.count {
 			self.currentIndex += 1
 		} else if self.repeatMode == .queue {
+			self.playedIds = []
 			self.currentIndex = 0
 		} else {
 			self.stop()
@@ -420,27 +443,83 @@ final class PlayerEngine: NSObject {
 		UnityEngine.shared.playerDidChange()
 	}
 
-	/// Reorders what plays after the current song, once, at random (the "Shuffle" of a Nafyn Unity web player);
-	/// the current song, the songs before it and the history stay where they are.
+	/// Reorders what plays after the current song, once, at random (the "Shuffle" of a Nafyn Unity web player).
+	/// Songs already heard from this source (and second copies) are not shuffled back in: they go behind the
+	/// current song. The history stays as it is.
 	func shuffleUpcoming() {
-		let start = self.currentIndex + 1
-		guard self.queue.indices.contains(start) else { return }
-		var upcoming = Array(self.queue[start...])
-		upcoming.shuffle()
-		self.queue.replaceSubrange(start..., with: upcoming)
+		guard self.queue.indices.contains(self.currentIndex) else { return }
+		let current = self.queue[self.currentIndex]
+		var seen = Set(self.playedIds)
+		seen.insert(current.id)
+		var fresh: [MediaRow] = []
+		var stale: [MediaRow] = []
+		for track in self.queue[(self.currentIndex + 1)...] {
+			if seen.insert(track.id).inserted {
+				fresh.append(track)
+			} else {
+				stale.append(track)
+			}
+		}
+		guard !fresh.isEmpty || !stale.isEmpty else { return }
+		fresh.shuffle()
+		let behind = Array(self.queue[..<self.currentIndex]) + stale
+		self.queue = behind + [current] + fresh
+		self.currentIndex = behind.count
 		if self.shuffleEnabled {
 			self.reshuffle()
 		}
 		UnityEngine.shared.playerDidChange()
 	}
 
-	/// Fisher-Yates-shuffles every queue index except the currently-playing one, which stays pinned first
-	/// so enabling shuffle never jumps playback.
+	/// The queue of a "Shuffle": `tracks` (already in random order) with each song once, the heard ones first, in the
+	/// order they were heard, and the current song on the first one left. Once all were heard, it starts over.
+	private func startShuffledQueue(_ tracks: [MediaRow]) {
+		var byId: [String: MediaRow] = [:]
+		var unique: [MediaRow] = []
+		for track in tracks where byId[track.id] == nil {
+			byId[track.id] = track
+			unique.append(track)
+		}
+		var heard = self.playedIds.compactMap { byId[$0] }
+		let heardIds = Set(heard.map(\.id))
+		var rest = unique.filter { !heardIds.contains($0.id) }
+		if rest.isEmpty {
+			self.playedIds = []
+			heard = []
+			rest = unique
+		}
+		self.queue = heard + rest
+		self.currentIndex = heard.count
+	}
+
+	/// Draws the shuffled order: what was heard (and second copies of a song) behind the current song, which stays
+	/// put so enabling shuffle never jumps playback, then the rest at random.
 	private func reshuffle() {
 		guard !self.queue.isEmpty else { self.shuffledOrder = []; return }
-		var rest = Array(self.queue.indices).filter { $0 != self.currentIndex }
-		rest.shuffle()
-		self.shuffledOrder = self.queue.indices.contains(self.currentIndex) ? [self.currentIndex] + rest : rest
+		let current = self.currentTrack?.id
+		let heardIds = Set(self.playedIds)
+		var seen = heardIds
+		if let current { seen.insert(current) }
+
+		var upcoming: [Int] = []
+		var copies: [Int] = []
+		for index in self.queue.indices where index != self.currentIndex && !heardIds.contains(self.queue[index].id) {
+			if seen.insert(self.queue[index].id).inserted {
+				upcoming.append(index)
+			} else {
+				copies.append(index)
+			}
+		}
+		upcoming.shuffle()
+
+		// in the order they were heard, so Previous walks back through them
+		let heard = self.playedIds.filter { $0 != current }.flatMap { id in
+			self.queue.indices.filter { $0 != self.currentIndex && self.queue[$0].id == id }
+		}
+		let currentSlot = self.queue.indices.contains(self.currentIndex) ? [self.currentIndex] : []
+		// other copies of the current song once it counts as heard (before that they are among `copies`)
+		let currentCopies = self.queue.indices.filter { $0 != self.currentIndex && self.queue[$0].id == current && heardIds.contains(self.queue[$0].id) }
+		self.shuffledOrder = copies + currentCopies + heard + currentSlot + upcoming
 	}
 
 	/// Reorders the queue, keeping the currently-playing track's identity (not its index) as the source of
@@ -449,6 +528,15 @@ final class PlayerEngine: NSObject {
 	/// data-layer file deliberately doesn't import, so the same semantics are reimplemented manually here.
 	func moveInQueue(from source: IndexSet, to destination: Int) {
 		let playingId = self.currentTrack?.id
+
+		// where each entry ends up, to carry the shuffled order over
+		var slots = Array(self.queue.indices)
+		let movedSlots = source.map { slots[$0] }
+		for index in source.sorted(by: >) {
+			slots.remove(at: index)
+		}
+		slots.insert(contentsOf: movedSlots, at: destination - source.filter { $0 < destination }.count)
+		let newIndices = Dictionary(uniqueKeysWithValues: slots.enumerated().map { ($0.element, $0.offset) })
 
 		let itemsToMove = source.map { self.queue[$0] }
 		for index in source.sorted(by: >) {
@@ -460,9 +548,7 @@ final class PlayerEngine: NSObject {
 		if let playingId, let newIndex = self.queue.firstIndex(where: { $0.id == playingId }) {
 			self.currentIndex = newIndex
 		}
-		if self.shuffleEnabled {
-			self.reshuffle()
-		}
+		self.shuffledOrder = self.shuffledOrder.compactMap { newIndices[$0] }
 		UnityEngine.shared.playerDidChange()
 	}
 
@@ -495,12 +581,21 @@ final class PlayerEngine: NSObject {
 
 	func removeFromQueue(at index: Int) {
 		guard self.queue.indices.contains(index) else { return }
+		// removing the current song while shuffled moves on in the shuffled order, not to the next row
+		var following: Int? = nil
+		if self.shuffleEnabled, index == self.currentIndex, let position = self.shuffledOrder.firstIndex(of: index), position + 1 < self.shuffledOrder.count {
+			following = self.shuffledOrder[position + 1]
+		}
 		self.queue.remove(at: index)
+		self.shuffledOrder = self.shuffledOrder.filter { $0 != index }.map { $0 > index ? $0 - 1 : $0 }
 
 		if index < self.currentIndex {
 			self.currentIndex -= 1
 		} else if index == self.currentIndex {
-			if self.queue.indices.contains(index) {
+			if let following {
+				self.currentIndex = following > index ? following - 1 : following
+				self.startCurrentItem()
+			} else if !self.shuffleEnabled, self.queue.indices.contains(index) {
 				self.startCurrentItem()
 			} else {
 				self.stop()
@@ -508,18 +603,17 @@ final class PlayerEngine: NSObject {
 			}
 		}
 
-		if self.shuffleEnabled {
-			self.reshuffle()
-		}
-
 		UnityEngine.shared.playerDidChange()
 	}
 
 	/// Appends a track to the end of the queue, e.g. from a Nafyn Unity `addToQueue` remote command.
 	func appendToQueue(_ track: MediaRow) {
+		self.playedIds.removeAll { $0 == track.id } // asked for again
 		self.queue.append(track)
 		if self.shuffleEnabled {
-			self.reshuffle()
+			// somewhere among what is left to play
+			let first = (self.shuffledOrder.firstIndex(of: self.currentIndex) ?? -1) + 1
+			self.shuffledOrder.insert(self.queue.count - 1, at: Int.random(in: first ... self.shuffledOrder.count))
 		}
 		UnityEngine.shared.playerDidChange()
 	}
@@ -528,9 +622,14 @@ final class PlayerEngine: NSObject {
 	func insertNext(_ tracks: [MediaRow]) {
 		guard !tracks.isEmpty else { return }
 		let position = self.queue.indices.contains(self.currentIndex) ? self.currentIndex + 1 : self.queue.count
+		let added = Set(tracks.map(\.id))
+		self.playedIds.removeAll { added.contains($0) } // asked for again
 		self.queue.insert(contentsOf: tracks, at: position)
+		self.shuffledOrder = self.shuffledOrder.map { $0 >= position ? $0 + tracks.count : $0 }
 		if self.shuffleEnabled {
-			self.reshuffle()
+			// right after the current song in playing order too
+			let next = (self.shuffledOrder.firstIndex(of: self.currentIndex) ?? -1) + 1
+			self.shuffledOrder.insert(contentsOf: position ..< position + tracks.count, at: next)
 		}
 		UnityEngine.shared.playerDidChange()
 	}
@@ -573,6 +672,9 @@ final class PlayerEngine: NSObject {
 		self.queue = []
 		self.currentIndex = -1
 		self.shuffledOrder = []
+		self.playedIds = []
+		self.sourceKey = nil
+		self.sourceIds = []
 		self.stopWatchdog()
 		self.chunkLoader?.cancelAll()
 		self.chunkLoader = nil
@@ -607,6 +709,8 @@ final class PlayerEngine: NSObject {
 		let isRetry = attempt > 0
 		if !isRetry {
 			self.recordHistory(startingWith: track)
+			self.playedIds.removeAll { $0 == track.id }
+			self.playedIds.append(track.id)
 		}
 		self.removeTimeObserver()
 		self.stopWatchdog()
@@ -852,7 +956,7 @@ final class PlayerEngine: NSObject {
 	func persistNow() {
 		guard self.didRestorePlayback, self.currentTrack != nil else { return }
 		self.lastTimePersist = .now
-		PlaybackStateStore.save(queue: self.queue, currentIndex: self.currentIndex, currentTime: self.currentTime)
+		PlaybackStateStore.save(queue: self.queue, currentIndex: self.currentIndex, currentTime: self.currentTime, played: self.playedIds, source: self.sourceKey)
 	}
 
 	/// Brings back what was playing when the app closed, paused: the same queue, song and position.
@@ -867,6 +971,9 @@ final class PlayerEngine: NSObject {
 		self.currentIndex = saved.currentIndex
 		self.playSource = .library
 		self.playPlaylistId = nil
+		self.playedIds = saved.played ?? []
+		self.sourceKey = saved.source
+		self.sourceIds = Set(saved.queue.map(\.id))
 		if self.shuffleEnabled {
 			self.reshuffle()
 		}

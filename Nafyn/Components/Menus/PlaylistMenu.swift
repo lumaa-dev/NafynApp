@@ -287,7 +287,7 @@ private struct PlaylistCardMenuHost<Content: View>: View {
 				if shuffle {
 					queue.shuffle()
 				}
-				PlaybackSource.play(queue[0], queue: queue, recordContext: context)
+				PlaybackSource.play(queue[0], queue: queue, recordContext: context, shuffled: shuffle)
 			} catch {
 				self.toast.failure(error)
 			}

@@ -10,6 +10,9 @@ enum PlaybackStateStore {
 		var queue: [MediaRow]
 		var currentIndex: Int
 		var currentTime: TimeInterval
+		/// The songs heard from the queue's source and what that source is, so a shuffle still leaves them out.
+		var played: [String]? = nil
+		var source: String? = nil
 	}
 
 	private static let queueLabel = "fr.lumaa.Nafyn.playbackState"
@@ -20,9 +23,9 @@ enum PlaybackStateStore {
 		return base.appendingPathComponent("playback-state.json")
 	}
 
-	static func save(queue: [MediaRow], currentIndex: Int, currentTime: TimeInterval) {
+	static func save(queue: [MediaRow], currentIndex: Int, currentTime: TimeInterval, played: [String], source: String?) {
 		guard let url = self.fileURL, queue.indices.contains(currentIndex) else { return }
-		let snapshot = Snapshot(queue: queue, currentIndex: currentIndex, currentTime: currentTime.isFinite ? currentTime : 0)
+		let snapshot = Snapshot(queue: queue, currentIndex: currentIndex, currentTime: currentTime.isFinite ? currentTime : 0, played: played, source: source)
 		// encoding and writing happen off the main thread: the queue can hold thousands of rows
 		self.writer.async {
 			guard let data = try? JSONEncoder().encode(snapshot) else { return }

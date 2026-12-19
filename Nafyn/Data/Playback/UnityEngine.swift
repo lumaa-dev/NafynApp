@@ -324,9 +324,9 @@ final class UnityEngine {
 	/// therefore also sent as `playTrack`, which Safyn passes through as `.custom` and `execute(_:)` handles.
 	/// A web master ignores the unknown action, and a native master finds itself already playing when the
 	/// trailing bare `play` reaches it.
-	func playOnMaster(_ track: MediaRow, queue: [MediaRow]?, recordContext: RecordContext?) {
+	func playOnMaster(_ track: MediaRow, queue: [MediaRow]?, recordContext: RecordContext?, shuffled: Bool = false) {
 		Task.detached(priority: .userInitiated) { [weak self] in
-			guard let payload = Self.playPayload(track: track, queue: queue, recordContext: recordContext) else { return }
+			guard let payload = Self.playPayload(track: track, queue: queue, recordContext: recordContext, shuffled: shuffled) else { return }
 			await MainActor.run {
 				guard let self, let socket = self.socket else { return }
 				socket.send(.custom(action: "playTrack", payload: payload))
@@ -335,9 +335,9 @@ final class UnityEngine {
 		}
 	}
 
-	/// `[track, queue?, context?]`, with the queue cut down to a window around `track` that fits the server's
+	/// `[track, queue?, context?, { shuffled }?]`, with the queue cut down to a window around `track` that fits the server's
 	/// message size cap.
-	private static func playPayload(track: MediaRow, queue: [MediaRow]?, recordContext: RecordContext?) -> [JSONValue]? {
+	private static func playPayload(track: MediaRow, queue: [MediaRow]?, recordContext: RecordContext?, shuffled: Bool) -> [JSONValue]? {
 		guard let trackJSON = Self.json(of: track) else { return nil }
 		var payload: [JSONValue] = [trackJSON.value]
 
@@ -373,6 +373,11 @@ final class UnityEngine {
 				"type": .string(recordContext.type.rawValue),
 				"refId": .string(recordContext.refId),
 			]))
+		}
+		if shuffled, payload.count > 1 {
+			// positional: the context's place is kept when there is none
+			if recordContext == nil { payload.append(.null) }
+			payload.append(.object(["shuffled": .bool(true)]))
 		}
 		return payload
 	}
@@ -635,7 +640,12 @@ final class UnityEngine {
 			context = RecordContext(type: type, refId: refId)
 		}
 
-		PlayerEngine.shared.play(track, queue: queue, recordContext: context)
+		var shuffled = false
+		if payload.indices.contains(3), case .object(let options) = payload[3], case .bool(true)? = options["shuffled"] {
+			shuffled = true
+		}
+
+		PlayerEngine.shared.play(track, queue: queue, recordContext: context, shuffled: shuffled)
 	}
 
 	// MARK: - Event handling

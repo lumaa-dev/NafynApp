@@ -108,7 +108,7 @@ enum AudioPlayback {
 			}
 		}
 
-		PlaybackSource.play(tracks[0], queue: tracks, recordContext: queue.context)
+		PlaybackSource.play(tracks[0], queue: tracks, recordContext: queue.context, shuffled: shuffle)
 		if repeatQueue, !PlaybackSource.isRemote {
 			PlayerEngine.shared.repeatMode = .queue
 		}

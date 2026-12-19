@@ -395,7 +395,7 @@ private struct PlaylistDetailContent: View {
 		if shuffle {
 			queue.shuffle()
 		}
-		PlaybackSource.play(queue[0], queue: queue, recordContext: RecordContext(type: .playlist, refId: self.playlistId))
+		PlaybackSource.play(queue[0], queue: queue, recordContext: RecordContext(type: .playlist, refId: self.playlistId), shuffled: shuffle)
 	}
 
 	private func moveTracks(from: IndexSet, to: Int) {

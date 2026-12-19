@@ -1,5 +1,5 @@
 {
-  "originHash" : "2f61b3e5b137114e19149dddf957494f774ce940050cea92b4b7e8ed1bd5dad4",
+  "originHash" : "9dc72a2100a3ed3e1c9253005001189c6803f21fa1241cf32b1819b77fd596a6",
   "pins" : [
     {
       "identity" : "discogskit",
@@ -8,6 +8,15 @@
       "state" : {
         "branch" : "main",
         "revision" : "a2998ef5b3396f0d37e948503e86bf49f0e7255d"
+      }
+    },
+    {
+      "identity" : "portal",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Aeastr/Portal",
+      "state" : {
+        "revision" : "3c9d33ae020a5d42a04ef40185ee8ddfa92b1ce7",
+        "version" : "7.1.0"
       }
     },
     {

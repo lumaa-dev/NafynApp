@@ -136,7 +136,7 @@ private struct MixDetailContent: View {
 				Button {
 					let shuffled = self.familiar.shuffled()
 					guard let first = shuffled.first else { return }
-					PlaybackSource.play(first, queue: shuffled)
+					PlaybackSource.play(first, queue: shuffled, shuffled: true)
 				} label: {
 					Label(String(localized: "shuffle"), systemImage: "shuffle")
 						.frame(maxWidth: .infinity)

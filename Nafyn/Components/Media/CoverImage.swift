@@ -30,6 +30,10 @@ struct CoverImage: View {
 	var url: URL?
 	var cornerRadius: CGFloat = 10.0
 
+	/// A smaller version of the same cover, drawn from the loader's cache (never fetched) while `url` is not loaded
+	/// yet: the large cover of Now Playing opens on the mini player's cover instead of a grey square, then sharpens.
+	var fallbackURL: URL? = nil
+
 	/// Shown while the cover loads, or when there is none.
 	var placeholder: Color = DTColor.surfaceSelect
 
@@ -71,7 +75,9 @@ struct CoverImage: View {
 		// depend on its own task to see the cover another row loaded
 		let _ = CoverArtReference(url: url).map { CoverSlots.shared.generation(for: $0.cacheKey) }
 		// The synchronous cache hit keeps an already-loaded cover from flashing its placeholder.
-		let image = CoverArtLoader.shared.cachedImage(for: url) ?? (self.loaded?.url == url ? self.loaded?.image : nil)
+		let image = CoverArtLoader.shared.cachedImage(for: url)
+			?? (self.loaded?.url == url ? self.loaded?.image : nil)
+			?? self.fallbackURL.flatMap { CoverArtLoader.shared.cachedImage(for: $0) }
 
 		Group {
 			if let image {

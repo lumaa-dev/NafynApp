@@ -36,6 +36,12 @@
       "version": {
         "branch": "main",
       },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/Aeastr/Portal",
+      "version": {
+        "up-to-next-minor-version": "7.1.0",
+      },
     },
   ],
   "files": [
@@ -152,6 +158,10 @@
         {
           "package": "DiscogsKit",
           "product-name": "DiscogsKit",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "Portal",
+          "product-name": "Portal",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "Safyn",

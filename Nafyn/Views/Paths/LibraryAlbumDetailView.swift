@@ -283,6 +283,6 @@ private struct LibraryAlbumDetailContent: View {
 		if shuffle {
 			queue.shuffle()
 		}
-		PlaybackSource.play(queue[0], queue: queue, recordContext: RecordContext(type: .album, refId: self.response.album.row.id))
+		PlaybackSource.play(queue[0], queue: queue, recordContext: RecordContext(type: .album, refId: self.response.album.row.id), shuffled: shuffle)
 	}
 }

@@ -1,6 +1,7 @@
 // Made by Lumaa
 
 import SwiftUI
+import Portal
 import Safyn
 
 /// Docked bar, always present: shows the loaded track and a
@@ -99,12 +100,14 @@ struct MiniPlayerBar: View {
 
 	@ViewBuilder
 	private func cover(_ track: MediaRow) -> some View {
-		let image = CoverImage(url: track.listCoverURL)
+		// Portal morph: the cover itself flies into `NowPlayingView`'s cover. The frame goes outside the marker: both
+		// ends must have the same content type for Portal to lay the cover out at each size (see `MorphingCover`).
+		MorphingCover(url: track.listCoverURL)
+			.sharedElementSource(id: NowPlayingView.coverMorphID, in: self.namespace)
 			.frame(width: 44, height: 44)
-
-		// the player grows out of the cover itself, clipped to the cover's own rounded shape from the first frame
-		image.matchedTransitionSource(id: "miniPlayer", in: self.namespace) { source in
-			source.clipShape(RoundedRectangle(cornerRadius: 10.0))
-		}
+			// the screen's zoom (needed for the interactive dismissal of the full-screen cover) starts from the cover too
+			.matchedTransitionSource(id: NowPlayingView.coverMorphID, in: self.namespace) { source in
+				source.clipShape(RoundedRectangle(cornerRadius: 10.0))
+			}
 	}
 }

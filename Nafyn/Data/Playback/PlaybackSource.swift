@@ -65,13 +65,13 @@ enum PlaybackSource {
 
 	/// Starts `track` (in `queue`, when given). While another device is the Unity master the track plays
 	/// there, not on this device; otherwise it plays locally.
-	static func play(_ track: MediaRow, queue: [MediaRow]? = nil, recordContext: RecordContext? = nil) {
+	static func play(_ track: MediaRow, queue: [MediaRow]? = nil, recordContext: RecordContext? = nil, shuffled: Bool = false) {
 		// a preview (`PreviewPlayer`) ends when real playback starts
 		Task { @MainActor in PreviewPlayer.shared.stop() }
 		if UnityEngine.shared.isControllingRemotely {
-			UnityEngine.shared.playOnMaster(track, queue: queue, recordContext: recordContext)
+			UnityEngine.shared.playOnMaster(track, queue: queue, recordContext: recordContext, shuffled: shuffled)
 		} else {
-			PlayerEngine.shared.play(track, queue: queue, recordContext: recordContext)
+			PlayerEngine.shared.play(track, queue: queue, recordContext: recordContext, shuffled: shuffled)
 		}
 	}
 
