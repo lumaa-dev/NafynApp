@@ -1,5 +1,5 @@
 {
-  "originHash" : "9dc72a2100a3ed3e1c9253005001189c6803f21fa1241cf32b1819b77fd596a6",
+  "originHash" : "c78a3791dd76cd08280077425b7a40b09c34e3f4d3025a26a18710cd57ae6d16",
   "pins" : [
     {
       "identity" : "discogskit",
@@ -11,30 +11,12 @@
       }
     },
     {
-      "identity" : "portal",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/Aeastr/Portal",
-      "state" : {
-        "revision" : "3c9d33ae020a5d42a04ef40185ee8ddfa92b1ce7",
-        "version" : "7.1.0"
-      }
-    },
-    {
       "identity" : "safyn",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/lumaa-dev/Safyn",
       "state" : {
         "branch" : "main",
         "revision" : "9963a0346c3e0ec60cd047a15bb3e456ab8d241f"
-      }
-    },
-    {
-      "identity" : "textflowkit",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/the-amber-team/TextFlowKit",
-      "state" : {
-        "branch" : "main",
-        "revision" : "e2c0bcfe0a72b7fb73f890152a2f86a5a04ac86b"
       }
     },
     {

@@ -2,24 +2,11 @@
 
 import SwiftUI
 import AVKit
-import Portal
 import Safyn
 
 struct NowPlayingView: View {
-	/// Shared by `MiniPlayerBar` (Portal morph source) and this screen's cover (destination).
+	/// Shared with `MiniPlayerBar`, whose cover is the source of this screen's zoom transition.
 	let namespace: Namespace.ID
-
-	/// Identifier of the cover's Portal morph between the mini player and this screen.
-	static let coverMorphID = "nowPlayingCover"
-
-	/// The Portal morph is for opening only. Its return flight cannot follow the zoom transition's pull-down (it froze
-	/// over the screen until UIKit reported the dismissal done, then snapped back). Once this screen has appeared, the
-	/// large cover takes an identifier the mini player does not have, so closing is the zoom's alone.
-	@State private var hasOpened = false
-
-	private var morphID: String {
-		self.hasOpened ? "\(Self.coverMorphID)-opened" : Self.coverMorphID
-	}
 
 	private enum PanelTab {
 		case queue
@@ -130,12 +117,8 @@ struct NowPlayingView: View {
 		.background {
 			PlaybackTrackWatcher(track: self.$shownTrack)
 		}
-		.background {
-			PresentationCompletionReader { self.hasOpened = true }
-		}
-		// Kept next to the Portal morph: without a `navigationTransition` a `fullScreenCover` cannot be dismissed by
-		// dragging. Opening, the cover itself is the Portal morph; this is the screen's zoom, and all there is on closing.
-		.navigationTransition(.zoom(sourceID: Self.coverMorphID, in: self.namespace))
+		// without a `navigationTransition` a `fullScreenCover` cannot be dismissed by dragging
+		.navigationTransition(.zoom(sourceID: "miniPlayer", in: self.namespace))
 		.sheet(isPresented: self.$isPresentingAddToPlaylist) {
 			if let trackId = self.shownTrack?.id {
 				AddToPlaylistSheet(mediaIds: [trackId])
@@ -291,10 +274,8 @@ struct NowPlayingView: View {
 		}
 	}
 
-	/// Where the mini player's cover lands.
 	private func largeCover(_ track: MediaRow) -> some View {
-		MorphingCover(url: track.setCoverSize(1000), fallbackURL: track.listCoverURL)
-			.sharedElementDestination(id: self.morphID, in: self.namespace)
+		CoverImage(url: track.setCoverSize(1000), fallbackURL: track.listCoverURL)
 			.aspectRatio(1, contentMode: .fit)
 	}
 

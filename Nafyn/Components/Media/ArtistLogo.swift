@@ -22,9 +22,9 @@ struct ArtistLogo: View {
 				case .success(let image):
 					image
 						.resizable()
-						.renderingMode(.template)
+//						.renderingMode(.template)
 						.aspectRatio(Self.aspectRatio, contentMode: .fit)
-						.foregroundStyle(DTColor.textPrimary)
+//						.foregroundStyle(DTColor.textPrimary)
 						.transition(.opacity)
 				default:
 					self.nameText

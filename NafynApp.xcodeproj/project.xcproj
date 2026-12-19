@@ -26,21 +26,9 @@
       },
     }, {
       "kind": "remote",
-      "repository": "https://github.com/the-amber-team/TextFlowKit",
-      "version": {
-        "branch": "main",
-      },
-    }, {
-      "kind": "remote",
       "repository": "https://github.com/The-Amber-Team/DiscogsKit",
       "version": {
         "branch": "main",
-      },
-    }, {
-      "kind": "remote",
-      "repository": "https://github.com/Aeastr/Portal",
-      "version": {
-        "up-to-next-minor-version": "7.1.0",
       },
     },
   ],
@@ -160,20 +148,12 @@
           "product-name": "DiscogsKit",
           "build-phase": { "build-phase": "frameworks" },
         }, {
-          "package": "Portal",
-          "product-name": "Portal",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
           "package": "Safyn",
           "product-name": "Safyn",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "Safyn",
           "product-name": "Safyn",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "TextFlowKit",
-          "product-name": "TextFlowKit",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "union-toast",
