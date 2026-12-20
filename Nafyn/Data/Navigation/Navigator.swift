@@ -130,6 +130,8 @@ final class Navigator {
 		case replayMix(year: String?)
 		/// A personalized mix (Discover).
 		case mix(id: String)
+		/// The read-only Featured Tracks playlist (Discover).
+		case featuredPlaylist
 		case yearComparison
 		case addToPlaylist(mediaIds: [String])
 		case changeAlbum(trackId: String)
@@ -238,6 +240,8 @@ final class Navigator {
 					AnyView(ReplayMixView(year: year))
 				case .mix(let id):
 					AnyView(MixDetailView(mixId: id))
+				case .featuredPlaylist:
+					AnyView(FeaturedPlaylistView())
 				case .yearComparison:
 					AnyView(YearComparisonView())
 				case .addToPlaylist(let mediaIds):

@@ -25,11 +25,26 @@ struct DiscoverView: View {
 	@State private var phase: Phase = .loading
 	@State private var loadedAt: Date? = nil
 
+	/// The featured track, the Featured Tracks playlist and the Your Music Year mixes: not part of the ranked
+	/// page, and shown whether personalization is on or off.
+	@State private var featured: FeaturedState? = nil
+	@State private var featuredPage: FeaturedPlaylistPage? = nil
+	@State private var replay: ReplayMix? = nil
+	@State private var allTimeCovers: [String] = []
+	@State private var isFeaturing = false
+
 	var body: some View {
 		NavigationStack(path: Navigator.shared.path(for: .home)) {
 			ScrollView {
-				self.content
-					.padding(.vertical)
+				VStack(alignment: .leading, spacing: 28) {
+					if let current = self.featured?.current {
+						FeaturedBanner(featured: current) { self.playFeatured(current) }
+							.padding(.horizontal)
+					}
+					self.highlights
+					self.content
+				}
+				.padding(.vertical)
 			}
 			.scrollEdgeEffectStyle(.soft, for: .all)
 			.contentColumn(maxWidth: DTLayout.gridWidth)
@@ -38,6 +53,23 @@ struct DiscoverView: View {
 			.navigationTitle(String(localized: "discover"))
 			.toolbarTitleDisplayMode(.inlineLarge)
 			.refreshable { await self.load() }
+			.toolbar {
+				if self.featured?.canFeature == true {
+					ToolbarItem(placement: .primaryAction) {
+						Button {
+							self.isFeaturing = true
+						} label: {
+							Label(String(localized: "feature-track"), systemImage: "star.bubble")
+						}
+						.tint(Color.primary)
+					}
+				}
+			}
+			.sheet(isPresented: self.$isFeaturing) {
+				FeatureTrackSheet { _ in
+					Task { await self.loadFeatured() }
+				}
+			}
 			.task {
 				// coming back from a mix or an album is not a new visit: a page older than 10 minutes is
 				if let loadedAt, Date.now.timeIntervalSince(loadedAt) < 600 { return }
@@ -48,6 +80,9 @@ struct DiscoverView: View {
 
 	private func load() async {
 		guard let server else { return }
+		async let featured: Void = self.loadFeatured()
+		async let replay: Void = self.loadReplay()
+		_ = await (featured, replay)
 		do {
 			let home: RecommendationHome = try await server.send(Recommendations.home(device: .ios, tzOffsetMinutes: TimeZone.current.secondsFromGMT() / 60))
 			self.phase = .loaded(home)
@@ -58,6 +93,97 @@ struct DiscoverView: View {
 			self.phase = .unavailable
 		} catch {
 			self.phase = .failed(error)
+		}
+	}
+
+	private func loadFeatured() async {
+		guard let server else { return }
+		// a failure leaves the rest of Discover as it is: these are extras above the ranked page
+		self.featured = try? await server.send(Featured.current)
+		self.featuredPage = try? await server.send(Featured.playlist(limit: 200))
+	}
+
+	private func loadReplay() async {
+		guard let server else { return }
+		let mix: ReplayMix? = try? await server.send(Insights.replayMix)
+		self.replay = mix
+		if mix?.archive?.contains(where: { $0.year == 0 && ($0.trackCount ?? 0) > 0 }) == true {
+			let allTime: ReplayMix? = try? await server.send(Insights.archivedReplayMix(year: "all-time"))
+			self.allTimeCovers = (allTime?.entries ?? []).compactMap { $0.media?.coverArt ?? $0.cover }.prefix(4).map { $0 }
+		} else {
+			self.allTimeCovers = []
+		}
+	}
+
+	/// Played from the Featured Tracks playlist (never a preview): the playlist is the queue, starting on it.
+	private func playFeatured(_ current: FeaturedTrack) {
+		let queue = self.featuredPage?.items.map(\.media) ?? []
+		PlaybackSource.play(current.media, queue: queue.contains(where: { $0.id == current.media.id }) ? queue : [current.media])
+	}
+
+	private struct Highlight: Identifiable {
+		let id: String
+		let title: String
+		let subtitle: String
+		let covers: [String]
+		let destination: Navigator.Paths
+	}
+
+	private var highlightCards: [Highlight] {
+		var cards: [Highlight] = []
+		if let page = self.featuredPage, page.total > 0 {
+			cards.append(Highlight(id: "featured", title: String(localized: "featured-tracks"), subtitle: String(localized: "\(page.total)-tracks-count"), covers: page.items.prefix(4).compactMap(\.media.coverArt), destination: .featuredPlaylist))
+		}
+		if let mix = self.replay, !mix.entries.isEmpty {
+			cards.append(Highlight(id: "replay-\(mix.year)", title: String(mix.year), subtitle: String(localized: "replay-mix"), covers: mix.entries.compactMap { $0.media?.coverArt ?? $0.cover }.prefix(4).map { $0 }, destination: .replayMix(year: nil)))
+		}
+		if !self.allTimeCovers.isEmpty {
+			cards.append(Highlight(id: "replay-all-time", title: String(localized: "replay-mix-all-time"), subtitle: String(localized: "replay-mix"), covers: self.allTimeCovers, destination: .replayMix(year: "all-time")))
+		}
+		return cards
+	}
+
+	/// Featured Tracks and Your Music Year, as one category grid row.
+	@ViewBuilder
+	private var highlights: some View {
+		let cards = self.highlightCards
+		if !cards.isEmpty {
+			VStack(alignment: .leading, spacing: 10) {
+				Text("discover-highlights")
+					.font(DTFont.serifItalic(25))
+					.foregroundStyle(DTColor.textPrimary)
+					.padding(.horizontal)
+
+				ScrollView(.horizontal, showsIndicators: false) {
+					LazyHStack(alignment: .top, spacing: 14) {
+						ForEach(cards) { card in
+							Button {
+								Navigator.shared.send(to: card.destination)
+							} label: {
+								VStack(alignment: .leading) {
+									MixCover(covers: card.covers)
+									Text(card.title)
+										.font(DTFont.serif(18))
+										.foregroundStyle(DTColor.textPrimary)
+										.lineLimit(1)
+									Text(card.subtitle)
+										.font(DTFont.serif(16))
+										.foregroundStyle(DTColor.textPrimary.opacity(0.7))
+										.lineLimit(1)
+								}
+								.frame(maxWidth: .infinity, alignment: .topLeading)
+								.contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 10))
+								.hoverEffect()
+								.accessibilityElement(children: .combine)
+							}
+							.buttonStyle(.plain)
+							.frame(width: 150)
+						}
+					}
+					.padding(.horizontal)
+				}
+				.scrollClipDisabled()
+			}
 		}
 	}
 

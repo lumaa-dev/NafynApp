@@ -213,12 +213,17 @@ struct NotificationsView: View {
 		switch destination {
 			case .requests:
 				Navigator.shared.currentTab = .requests
+			case .discover:
+				Navigator.shared.currentTab = .home
+				Navigator.shared.currentPath[.home] = []
 			case .path(let path):
 				Navigator.shared.send(to: path)
 		}
 	}
 
 	private static func destination(of notification: InboxNotification) -> DeepLink? {
+		// a featured track carries no link (an older app would not decode a new link type): it opens Discover
+		if notification.isFeatured { return .discover }
 		guard let link = notification.link else { return nil }
 		switch link.type {
 			case .requests: return .requests

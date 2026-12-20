@@ -6,15 +6,20 @@ import Foundation
 enum DeepLink: Equatable {
 	case path(Navigator.Paths)
 	case requests
+	/// The Discover tab (someone featured a track).
+	case discover
 
 	/// Parses the `nafyn` dictionary the server puts next to `aps` (see `server/utils/apn.ts`):
 	/// `musicbrainzId` + `type` open the album/track screen; a `requestId` alone opens the Requests tab; a
-	/// hand-written notification (`event: custom`, it leads nowhere) opens the notifications screen.
+	/// hand-written notification (`event: custom`, it leads nowhere) opens the notifications screen; a featured
+	/// track (`event: featured`) opens Discover.
 	init?(userInfo: [AnyHashable: Any]) {
 		guard let payload = userInfo["nafyn"] as? [String: Any] else { return nil }
 
 		if payload["event"] as? String == "custom" {
 			self = .path(.notifications)
+		} else if payload["event"] as? String == "featured" {
+			self = .discover
 		} else if let mbid = payload["musicbrainzId"] as? String, !mbid.isEmpty, let type = payload["type"] as? String {
 			switch type {
 				case "album": self = .path(.album(id: mbid))
@@ -49,6 +54,8 @@ enum DeepLink: Equatable {
 				return navigator.sheet == nil && navigator.currentPath[navigator.currentTab]?.last == path
 			case .requests:
 				return navigator.currentTab == .requests && (navigator.currentPath[.requests] ?? []).isEmpty
+			case .discover:
+				return navigator.currentTab == .home && (navigator.currentPath[.home] ?? []).isEmpty
 		}
 	}
 
@@ -85,6 +92,9 @@ enum DeepLink: Equatable {
 				Navigator.shared.send(to: path)
 			case .requests:
 				Navigator.shared.currentTab = .requests
+			case .discover:
+				Navigator.shared.currentTab = .home
+				Navigator.shared.currentPath[.home] = []
 		}
 	}
 

@@ -10,6 +10,7 @@ struct NotificationsSettingsSection: View {
 		Group {
 			NotificationPermissionBanner()
 			InboxSettingsSection()
+			AccountNotificationSettingsSection()
 			WebhooksSettingsSection(scope: .personal)
 			AppleDevicesSection()
 			FollowedReleasesSection()
@@ -30,6 +31,56 @@ private struct InboxSettingsSection: View {
 			Toggle(String(localized: "auto-read-notifications"), isOn: self.$autoRead)
 		} footer: {
 			Text("auto-read-notifications-footer")
+		}
+	}
+}
+
+/// Account-wide preferences (`User.notificationSettings`): the same on every device of the account, unlike the
+/// "mark as read" switch above, which is this device's.
+private struct AccountNotificationSettingsSection: View {
+	@Environment(\.server) private var server: NafynServer?
+
+	@State private var featured = true
+	@State private var isLoaded = false
+	@State private var isSaving = false
+	@State private var toast = ToastState()
+
+	var body: some View {
+		Section {
+			Toggle(String(localized: "featured-notifications"), isOn: Binding(
+				get: { self.featured },
+				set: { self.save(featured: $0) }
+			))
+			.disabled(!self.isLoaded || self.isSaving)
+		} header: {
+			Text("notifications-all-devices")
+		} footer: {
+			Text("featured-notifications-footer")
+		}
+		.task {
+			guard let server, !self.isLoaded else { return }
+			if let settings: NotificationSettings = try? await server.send(User.notificationSettings) {
+				self.featured = settings.featured
+			}
+			self.isLoaded = true
+		}
+		.toast(self.toast)
+	}
+
+	private func save(featured: Bool) {
+		guard let server else { return }
+		let previous = self.featured
+		self.featured = featured
+		self.isSaving = true
+		Task {
+			defer { self.isSaving = false }
+			do {
+				let settings: NotificationSettings = try await server.send(User.updateNotificationSettings(featured: featured))
+				self.featured = settings.featured
+			} catch {
+				self.featured = previous
+				self.toast.failure(error)
+			}
 		}
 	}
 }

@@ -9,13 +9,13 @@ enum WebhookScope {
 	case personal
 	case global
 
-	/// Global webhooks only fire for request events; `release.out` is per-user.
+	/// Global webhooks fire for request events and featured tracks; `release.out` is per-user.
 	var availableEvents: [WebhookEvent] {
 		switch self {
 			case .personal:
-				[.requestCreated, .requestAccepted, .requestDenied, .requestCompleted, .requestFailed, .releaseOut]
+				[.requestCreated, .requestAccepted, .requestDenied, .requestCompleted, .requestFailed, .releaseOut, .featuredCreated]
 			case .global:
-				[.requestCreated, .requestAccepted, .requestDenied, .requestCompleted, .requestFailed]
+				[.requestCreated, .requestAccepted, .requestDenied, .requestCompleted, .requestFailed, .featuredCreated]
 		}
 	}
 }
@@ -29,6 +29,7 @@ extension WebhookEvent {
 			case .requestCompleted: String(localized: "event-request-completed")
 			case .requestFailed: String(localized: "event-request-failed")
 			case .releaseOut: String(localized: "event-release-out")
+			case .featuredCreated: String(localized: "event-featured-created")
 		}
 	}
 }

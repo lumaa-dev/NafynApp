@@ -62,6 +62,8 @@ final class PushManager: NSObject {
 			UNNotificationCategory(identifier: "NAFYN_RELEASE", actions: [], intentIdentifiers: [], options: []),
 			// a hand-written notification (CREATE_NOTIFICATIONS)
 			UNNotificationCategory(identifier: "NAFYN_CUSTOM", actions: [], intentIdentifiers: [], options: []),
+			// someone featured a track on Discover
+			UNNotificationCategory(identifier: "NAFYN_FEATURED", actions: [], intentIdentifiers: [], options: []),
 		])
 	}
 
