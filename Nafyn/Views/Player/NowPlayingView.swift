@@ -290,6 +290,31 @@ struct NowPlayingView: View {
 				.font(DTFont.serif(17))
 				.foregroundStyle(Color.white.opacity(0.85))
 				.lineLimit(1)
+
+			// Playback gave up (DESIGN.md "Error messages": at the place the screen should have changed, with a way
+			// out). It used to stop in silence, with nothing to read and nothing to press.
+			if let error = PlayerEngine.shared.lastError, !PlayerEngine.shared.isPlaying {
+				HStack(spacing: 10) {
+					VStack(alignment: .leading, spacing: 2) {
+						Text("player-error-title")
+							.font(DTFont.system(14, weight: .semibold))
+						Text(error)
+							.font(DTFont.system(13))
+							.lineLimit(2)
+					}
+					.foregroundStyle(Color.white)
+					Spacer(minLength: 8)
+					Button {
+						PlayerEngine.shared.retryPlayback()
+					} label: {
+						Text("player-retry")
+							.lineLimit(1)
+					}
+					.buttonStyle(.hollow())
+				}
+				.padding(.top, 8)
+				.accessibilityElement(children: .combine)
+			}
 		}
 	}
 

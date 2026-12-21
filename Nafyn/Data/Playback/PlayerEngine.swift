@@ -2,6 +2,7 @@
 
 import Foundation
 import AVFoundation
+import OSLog
 import MediaPlayer
 #if canImport(NowPlaying)
 import NowPlaying
@@ -206,6 +207,7 @@ final class PlayerEngine: NSObject {
 	private var artworkCache: [String: MPMediaItemArtwork] = [:]
 	private var itemObservers: [any NSObjectProtocol] = []
 	private var interruptionObservers: [NotificationCenter.ObservationToken] = []
+	@ObservationIgnored private var mediaServicesObserver: (any NSObjectProtocol)?
 
 	/// Tracks whether the playback audio session is currently active, so `activateAudioSession()` only
 	/// calls into `AVAudioSession` when there's actually a state change to make. Calling `activate(options:
@@ -214,6 +216,8 @@ final class PlayerEngine: NSObject {
 	/// dispatch table, and that's what was spamming the console with "cannot add handler to 0 from 0 -
 	/// dropping" on every play/pause/resume.
 	private var isAudioSessionActive = false
+
+	private static let logger = Logger(subsystem: "fr.lumaa.Nafyn", category: "Playback")
 
 	/// Type-erased storage for `MediaSession<PlayerEngine>` (iOS 27+ only) — the concrete generic type
 	/// can't be named in a stored property that must also compile on older OS versions, since
@@ -253,20 +257,39 @@ final class PlayerEngine: NSObject {
 	/// A paused app whose audio session is inactive is not a Now Playing app as far as iOS is concerned,
 	/// and the system drops its Now Playing entry — so the session is activated on every resume rather
 	/// than only once at launch, and it is never deactivated on pause.
-	private func activateAudioSession() {
+	///
+	/// `force` skips the "already active" shortcut: every explicit start (a new song, a resume, a recovery) forces
+	/// it, because that flag is only a belief. It used to be set before the activation ran and never undone when
+	/// the activation failed (an interruption that was not followed by a clean resume, the media services being
+	/// reset), after which every play, resume and recovery skipped the activation for good: the player showed
+	/// "playing" in silence and nothing - another song, a seek - could start it again until the app was restarted.
+	private func activateAudioSession(force: Bool = false) {
 		#if canImport(UIKit) || canImport(AVFAudio)
-		guard !self.isAudioSessionActive else { return }
+		guard force || !self.isAudioSessionActive else { return }
 		self.isAudioSessionActive = true
 
 		// `setCategory`/`setActive` can block for disk/IPC work under the hood; SessionCore warns if
 		// they're called on the main thread while the session is active, so they run off it here.
-		Task.detached(priority: .userInitiated) {
+		Task.detached(priority: .userInitiated) { [weak self] in
 			let audioSession = AVAudioSession.sharedInstance()
-			try? audioSession.setCategory(.playback, mode: .default)
+			do {
+				try audioSession.setCategory(.playback, mode: .default)
+			} catch {
+				Self.logger.error("Setting the audio session category failed: \(error.localizedDescription, privacy: .public)")
+			}
 			if #available(iOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-				audioSession.activate { _, _ in }
+				audioSession.activate { success, error in
+					guard !success else { return }
+					Self.logger.error("Activating the audio session failed: \(error?.localizedDescription ?? "no error", privacy: .public)")
+					Task { @MainActor in self?.isAudioSessionActive = false }
+				}
 			} else {
-				try? audioSession.setActive(true)
+				do {
+					try audioSession.setActive(true)
+				} catch {
+					Self.logger.error("Activating the audio session failed: \(error.localizedDescription, privacy: .public)")
+					await MainActor.run { self?.isAudioSessionActive = false }
+				}
 			}
 		}
 		#endif
@@ -302,10 +325,27 @@ final class PlayerEngine: NSObject {
 			for: AVAudioSession.ResumptionRecommendationMessage.self
 		) { [weak self] message in
 			guard let self, message.recommendation == .shouldResume else { return }
-			self.activateAudioSession()
+			self.activateAudioSession(force: true)
 			self.updateNowPlayingInfo()
 			self.reassertNowPlayingSession()
 		}
+
+		// The system rebuilt its audio services (it happens): the session it had is gone, and so are the player's
+		// render objects. Nothing says "inactive" then, so the next start would believe the old session is live.
+		let resetToken = NotificationCenter.default.addObserver(
+			forName: AVAudioSession.mediaServicesWereResetNotification,
+			object: nil,
+			queue: .main
+		) { [weak self] _ in
+			guard let self else { return }
+			Self.logger.error("The media services were reset: reloading the current song")
+			self.isAudioSessionActive = false
+			self.activateAudioSession(force: true)
+			if self.currentTrack != nil {
+				self.startCurrentItem(autoplay: self.isPlaying, startAt: self.currentTime, attempt: self.startAttempt)
+			}
+		}
+		self.mediaServicesObserver = resetToken
 
 		self.interruptionObservers = [inactiveToken, resumptionToken]
 		#endif
@@ -360,7 +400,15 @@ final class PlayerEngine: NSObject {
 		} else {
 			// Resuming from a long pause can find the session deactivated (an interruption, another app
 			// having taken it); activating first means `play()` isn't silently dropped.
-			self.activateAudioSession()
+			self.activateAudioSession(force: true)
+			// A song that failed to load (the network went away mid-song, recovery gave up) is not resumed by
+			// `play()`: it stays failed. Load it again where it stopped.
+			if self.lastError != nil || player.currentItem == nil || player.currentItem?.status == .failed {
+				Self.logger.notice("Resuming a failed song: loading it again at \(self.currentTime, privacy: .public) s")
+				self.startCurrentItem(autoplay: true, startAt: self.currentTime)
+				UnityEngine.shared.playerDidChange()
+				return
+			}
 			player.play()
 			self.isPlaying = true
 			if self.awaitingFirstPlay, let track = self.currentTrack {
@@ -794,7 +842,7 @@ final class PlayerEngine: NSObject {
 		}
 
 		if autoplay {
-			self.activateAudioSession()
+			self.activateAudioSession(force: true)
 			self.player?.play()
 			self.isPlaying = true
 			self.awaitingFirstPlay = false
@@ -817,6 +865,14 @@ final class PlayerEngine: NSObject {
 		if #unavailable(iOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0) {
 			self.fetchArtwork(for: track)
 		}
+	}
+
+	/// "Try again" after playback gave up: loads the current song again where it stopped.
+	func retryPlayback() {
+		guard self.currentTrack != nil else { return }
+		Self.logger.notice("Playback retried by the user")
+		self.activateAudioSession(force: true)
+		self.startCurrentItem(autoplay: true, startAt: self.currentTime)
 	}
 
 	// MARK: - Stuck playback
@@ -864,8 +920,9 @@ final class PlayerEngine: NSObject {
 	private func recoverStalledItem(reason: String?) {
 		self.stopWatchdog()
 		let next = self.startAttempt + 1
+		Self.logger.error("Playback stalled (try \(next, privacy: .public)): \(reason ?? "no audio for 12 s", privacy: .public)")
 		guard next <= 3, self.currentTrack != nil else {
-			self.lastError = reason ?? String(localized: "player-stalled")
+			self.lastError = String(localized: "player-stalled")
 			self.isPlaying = false
 			self.player?.pause()
 			PlayTracker.shared.paused()
@@ -874,7 +931,15 @@ final class PlayerEngine: NSObject {
 			return
 		}
 		let position = self.currentTime
-		self.startCurrentItem(autoplay: true, startAt: position, attempt: next)
+		// A cellular dropout lasts seconds: reloading at once burnt all the tries inside one of them. Each try now
+		// waits a little longer than the last (and the session is activated again, in case that is what broke).
+		let generation = self.seekGeneration
+		let delay = Double(next) * 1.5
+		DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+			guard let self, generation == self.seekGeneration, self.isPlaying, self.currentTrack != nil else { return }
+			self.activateAudioSession(force: true)
+			self.startCurrentItem(autoplay: true, startAt: position, attempt: next)
+		}
 	}
 
 	private func itemFailedToPlay(_ notification: Notification) {

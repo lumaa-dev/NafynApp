@@ -86,6 +86,7 @@ struct FeaturedBanner: View {
 
 	private var track: some View {
 		HStack(alignment: .bottom, spacing: 14) {
+			// TODO: `CoverImage` is used whenever the banner is a cover art. But doesn't properly support non-square custom banners
 			CoverImage(url: self.featured.media.highResCoverURL, cornerRadius: 16)
 				.frame(width: self.coverSize, height: self.coverSize)
 				.accessibilityHidden(true)

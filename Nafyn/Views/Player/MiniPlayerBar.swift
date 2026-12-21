@@ -24,10 +24,18 @@ struct MiniPlayerBar: View {
 						.font(DTFont.serif(18))
 						.foregroundStyle(DTColor.textPrimary)
 						.lineLimit(1)
-					Text(track.artistName)
-						.font(DTFont.serif(15))
-						.foregroundStyle(DTColor.textPrimary.opacity(0.6))
-						.lineLimit(1)
+					if let error = PlayerEngine.shared.lastError, !PlayerEngine.shared.isPlaying {
+						// a song that could not play says so here too, and the play button below loads it again
+						Text(error)
+							.font(DTFont.serif(15))
+							.foregroundStyle(DTColor.textPrimary)
+							.lineLimit(1)
+					} else {
+						Text(track.artistName)
+							.font(DTFont.serif(15))
+							.foregroundStyle(DTColor.textPrimary.opacity(0.6))
+							.lineLimit(1)
+					}
 				}
 
 				Spacer()

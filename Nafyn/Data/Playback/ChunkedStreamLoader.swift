@@ -21,6 +21,11 @@ final class ChunkedStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unche
 	/// How far ahead of the playhead data is delivered before the loader waits.
 	static let lookaheadSeconds: Double = 40
 
+	/// A chunk is tried again this many times, waiting `retryPause` x the try's number in between (0.8 + 1.6 + 2.4 +
+	/// 3.2 s). A cellular handover or dropout lasts seconds: two quick retries gave up inside it and failed the song.
+	private static let maxRetries = 4
+	private static let retryPause = 800
+
 	private struct ContentInfo {
 		let length: Int
 		let contentType: String
@@ -254,9 +259,9 @@ final class ChunkedStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unche
 		while true {
 			do {
 				let result = try await work()
-				if let http = result.1 as? HTTPURLResponse, http.statusCode >= 500, attempt < 2 {
+				if let http = result.1 as? HTTPURLResponse, http.statusCode >= 500, attempt < Self.maxRetries {
 					attempt += 1
-					try await Task.sleep(for: .milliseconds(400 * attempt))
+					try await Task.sleep(for: .milliseconds(Self.retryPause * attempt))
 					continue
 				}
 				return result
@@ -265,9 +270,9 @@ final class ChunkedStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unche
 			} catch let error as URLError where error.code == .cancelled {
 				throw CancellationError()
 			} catch {
-				guard attempt < 2 else { throw error }
+				guard attempt < Self.maxRetries else { throw error }
 				attempt += 1
-				try await Task.sleep(for: .milliseconds(400 * attempt))
+				try await Task.sleep(for: .milliseconds(Self.retryPause * attempt))
 			}
 		}
 	}
