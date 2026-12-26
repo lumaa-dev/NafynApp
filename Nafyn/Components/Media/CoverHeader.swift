@@ -1,5 +1,6 @@
 // Made by Lumaa
 
+import Safyn
 import SwiftUI
 
 /// How far the enclosing ``CoverScrollView`` is pulled past its top edge, in points (0 at rest).
@@ -28,6 +29,9 @@ private struct CoverMaxHeightKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+	/// The whole area of a ``CoverScrollView``, safe areas included: what an animated cover may spread over.
+	@Entry var coverViewport: CGSize = .zero
+
 	/// Tallest the cover may get, as set by ``CoverScrollView`` from its own height: in a pane too short for a
 	/// square cover (an iPhone held sideways, half of a half-folded Duo) the cover is cropped to fit instead
 	/// of pushing the title below the fold. Never reached in a phone's portrait column.
@@ -73,6 +77,7 @@ struct CoverScrollView<Content: View>: View {
 
 	@State private var stretch = CoverStretch()
 	@State private var sideInsets = EdgeInsets()
+	@State private var viewport = CGSize.zero
 
 	/// The key window's top safe area: the status bar / Dynamic Island, without the navigation bar.
 	private static var statusBarInset: CGFloat {
@@ -100,6 +105,7 @@ struct CoverScrollView<Content: View>: View {
 			.environment(\.coverTopInset, min(Self.statusBarInset, outer.safeAreaInsets.top))
 			.environment(\.coverMaxHeight, outer.size.height * 0.7)
 			.environment(\.coverSideInsets, self.sideInsets)
+			.environment(\.coverViewport, self.viewport)
 		}
 		// measured by a view that itself reaches under the safe areas, the only kind that can see them
 		.background {
@@ -109,6 +115,15 @@ struct CoverScrollView<Content: View>: View {
 					proxy.safeAreaInsets
 				} action: { insets in
 					self.sideInsets = EdgeInsets(top: 0, leading: insets.leading, bottom: 0, trailing: insets.trailing)
+				}
+				.onGeometryChange(for: CGSize.self) { proxy in
+					let insets = proxy.safeAreaInsets
+					return CGSize(
+						width: proxy.size.width + insets.leading + insets.trailing,
+						height: proxy.size.height + insets.top + insets.bottom
+					)
+				} action: { size in
+					self.viewport = size
 				}
 		}
 		.background(self.palette.background.ignoresSafeArea())
@@ -128,11 +143,17 @@ struct CoverScrollView<Content: View>: View {
 /// the effect size its copy from the container's whole safe area (tab bar included), spilling behind the list.
 /// The mirror here starts on the cover's own bottom row, so the seam is continuous. Must sit directly in a
 /// ``CoverScrollView``'s content.
+///
+/// A cover that is animated (`animated`) is replaced, once its video has a picture, by the vertical video: whole, edge
+/// to edge and up to the very top of the screen, status bar included. Where a 3:4 picture would leave no room for the
+/// title and the buttons (an iPad, a phone held sideways) the still cover stays.
 struct CoverHeader<Details: View>: View {
 	var url: URL?
 	var palette: CoverPalette
 	/// Drawn in place of the cover at `url`, for a screen whose picture is not one cover (a mix's grid of four).
 	var artwork: AnyView? = nil
+	/// Where to look for an animated version of the cover; `nil` for a picture that has none.
+	var animated: AnimatedCoverSource? = nil
 	@ViewBuilder var details: () -> Details
 
 	@Environment(\.coverStretch) private var stretch
@@ -146,9 +167,69 @@ struct CoverHeader<Details: View>: View {
 	/// Leading/trailing safe area handed back by the ``CoverScrollView``; see ``EnvironmentValues/coverSideInsets``.
 	@Environment(\.coverSideInsets) private var sideInsets
 
+	@Environment(\.coverViewport) private var viewport
+	@Environment(\.isSkeleton) private var isSkeleton
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+	@State private var video: AnimatedCover.Video?
+	@State private var isVideoReady = false
+
+	/// The video, when there is one and the screen has room for all of it.
+	private var fittingVideo: AnimatedCover.Video? {
+		guard !self.reduceMotion, self.viewport.width / animatedCoverRatio <= self.viewport.height * 0.75 else { return nil }
+		return self.video
+	}
+
+	private var showsVideo: Bool { self.fittingVideo != nil && self.isVideoReady }
+
 	var body: some View {
 		let overscroll = self.stretch?.overscroll ?? 0
 
+		Group {
+			if self.showsVideo {
+				VStack(spacing: 0) {
+					Color.clear.aspectRatio(animatedCoverRatio, contentMode: .fit)
+					self.titleBlock
+				}
+			} else {
+				self.stillCover
+			}
+		}
+		.frame(maxWidth: .infinity)
+		.overlay(alignment: .top) {
+			if let video = self.fittingVideo {
+				AnimatedCoverView(video: video, isActive: !PlayerEngine.shared.isExpanded, isReady: self.$isVideoReady)
+					.opacity(self.showsVideo ? 1 : 0)
+			}
+		}
+		.animation(DTMotion.toolbar, value: self.showsVideo)
+		// The top copy of the effect is cut to the status bar strip, the one part of it that is on screen.
+		.clipped()
+		// Pulled down, the content moves down by `overscroll`; moving the header up by as much keeps it
+		// where it is (the extension stays attached, nothing scales or blurs differently).
+		.offset(y: -overscroll)
+		.task(id: self.isSkeleton ? nil : self.animated) {
+			let source = self.isSkeleton ? nil : self.animated
+			var video: AnimatedCover.Video?
+			if let source { video = await AnimatedCoverStore.shared.cover(for: source)?.vertical }
+			guard !Task.isCancelled, video != self.video else { return }
+			self.isVideoReady = false
+			self.video = video
+		}
+	}
+
+	private var titleBlock: some View {
+		VStack(alignment: .leading, spacing: 2) {
+			self.details()
+		}
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.padding(.horizontal)
+		.padding(.leading, self.sideInsets.leading)
+		.padding(.trailing, self.sideInsets.trailing)
+		.padding(.bottom, 12)
+	}
+
+	private var stillCover: some View {
 		VStack(spacing: 0) {
 			Color.clear
 				.aspectRatio(1, contentMode: .fit)
@@ -179,15 +260,8 @@ struct CoverHeader<Details: View>: View {
 					Color.clear.frame(width: self.sideInsets.trailing)
 				}
 				.safeAreaInset(edge: .bottom, spacing: 0) {
-					VStack(alignment: .leading, spacing: 2) {
-						self.details()
-					}
-					.frame(maxWidth: .infinity, alignment: .leading)
-					.padding(.horizontal)
-					.padding(.leading, self.sideInsets.leading)
-					.padding(.trailing, self.sideInsets.trailing)
+					self.titleBlock
 					.padding(.top, 15)
-					.padding(.bottom, 12)
 					.background {
 						LinearGradient(
 							stops: [
@@ -202,10 +276,5 @@ struct CoverHeader<Details: View>: View {
 					}
 				}
 		}
-		// The top copy of the effect is cut to the status bar strip, the one part of it that is on screen.
-		.clipped()
-		// Pulled down, the content moves down by `overscroll`; moving the header up by as much keeps it
-		// where it is (the extension stays attached, nothing scales or blurs differently).
-		.offset(y: -overscroll)
 	}
 }

@@ -157,7 +157,7 @@ private struct LibraryAlbumDetailContent: View {
 	}
 
 	private func header(palette: CoverPalette) -> some View {
-		CoverHeader(url: self.response.album.row.coverURL(size: 1000), palette: palette) {
+		CoverHeader(url: self.response.album.row.coverURL(size: 1000), palette: palette, animated: .libraryAlbum(id: self.response.album.row.id)) {
 			Text(self.response.album.row.title)
 				.font(DTFont.serif(31))
 				.foregroundStyle(palette.primary)

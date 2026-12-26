@@ -27,6 +27,7 @@ final class AppSession {
 		self.server = server
 
 		CoverArtLoader.shared.configure(server: server)
+		AnimatedCoverStore.shared.configure(server: server)
 		PlayerEngine.shared.configure(server: server)
 		PlayTracker.shared.configure(server: server)
 		UnityEngine.shared.configure(server: server)

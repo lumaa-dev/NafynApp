@@ -94,7 +94,7 @@ private struct LibraryTrackDetailContent: View {
 	}
 
 	private func header(palette: CoverPalette) -> some View {
-		CoverHeader(url: self.track.setCoverSize(1000), palette: palette) {
+		CoverHeader(url: self.track.setCoverSize(1000), palette: palette, animated: .libraryTrack(id: self.track.id)) {
 			Text(self.track.title)
 				.font(DTFont.serif(31))
 				.foregroundStyle(palette.primary)

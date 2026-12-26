@@ -3,16 +3,13 @@
 import SwiftUI
 import Safyn
 
-/// The results of a search as ONE list (DESIGN.md "Search"): track rows, album rows and artist rows, the most
-/// likely answer on top and the least likely at the bottom. The kind of each row is written in its second line,
+/// The results of a search as rows, in the order MusicBrainz gave them. The kind of each row is written in its second line,
 /// never told by the shape of the cover alone.
 struct SearchResultsList: View {
 	let result: SearchResult
 
 	var body: some View {
-		let entries = result.rankedEntries
-
-		if entries.isEmpty {
+		if self.result.results.isEmpty {
 			Text("no-results")
 				.font(DTFont.system(18))
 				.foregroundStyle(DTColor.textPrimary.opacity(0.5))
@@ -20,7 +17,7 @@ struct SearchResultsList: View {
 				.padding(.top, 40)
 		} else {
 			LazyVStack(spacing: 12) {
-				ForEach(entries) { entry in
+				ForEach(self.result.results) { entry in
 					self.row(entry)
 				}
 			}
@@ -40,16 +37,6 @@ struct SearchResultsList: View {
 				content
 			}
 		}
-	}
-}
-
-extension SearchResult {
-	/// The ranked list the server sent; from a server older than the list, the three kinds one after the other.
-	var rankedEntries: [SearchEntry] {
-		if !self.results.isEmpty { return self.results }
-		return self.albums.map { SearchEntry(kind: .album, relevance: 0, media: $0) }
-			+ self.artists.map { SearchEntry(kind: .artist, relevance: 0, artist: $0) }
-			+ self.tracks.map { SearchEntry(kind: .track, relevance: 0, media: $0) }
 	}
 }
 

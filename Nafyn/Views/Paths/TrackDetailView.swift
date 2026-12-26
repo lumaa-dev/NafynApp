@@ -66,7 +66,7 @@ struct TrackDetailView: View {
 	}
 
 	private func header(_ track: TrackDetail, palette: CoverPalette) -> some View {
-		CoverHeader(url: track.info.coverArt?.coverArtURL(size: 1000), palette: palette) {
+		CoverHeader(url: track.info.coverArt?.coverArtURL(size: 1000), palette: palette, animated: .track(id: track.info.id)) {
 			Text(track.info.title)
 				.font(DTFont.serif(31))
 				.foregroundStyle(palette.primary)

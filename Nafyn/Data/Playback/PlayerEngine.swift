@@ -205,6 +205,10 @@ final class PlayerEngine: NSObject {
 	/// Bumped whenever the item changes, so a seek of the previous item can't touch the counter of the new one.
 	@ObservationIgnored private var seekGeneration = 0
 	private var artworkCache: [String: MPMediaItemArtwork] = [:]
+	/// The animated cover of the current song, for the system's Now Playing. Observed through `content`.
+	private var animatedCover: AnimatedCover?
+	/// The album `animatedCover` belongs to: the next song of the same album keeps it while its own is looked up.
+	@ObservationIgnored private var animatedCoverAlbum: String?
 	private var itemObservers: [any NSObjectProtocol] = []
 	private var interruptionObservers: [NotificationCenter.ObservationToken] = []
 	@ObservationIgnored private var mediaServicesObserver: (any NSObjectProtocol)?
@@ -727,6 +731,8 @@ final class PlayerEngine: NSObject {
 		self.chunkLoader?.cancelAll()
 		self.chunkLoader = nil
 		self.awaitingFirstPlay = false
+		self.animatedCover = nil
+		self.animatedCoverAlbum = nil
 		self.persistTask?.cancel()
 		PlaybackStateStore.clear()
 
@@ -859,6 +865,8 @@ final class PlayerEngine: NSObject {
 		self.addTimeObserver()
 		self.updateNowPlayingInfo()
 		UnityEngine.shared.playerDidChange()
+
+		self.fetchAnimatedCover(for: track)
 
 		// On iOS 27+, `Artwork`'s provider closure (in the `content` conformance below) fetches
 		// artwork lazily and on-demand — no need for the legacy path's manual prefetch/cache.
@@ -1199,6 +1207,17 @@ final class PlayerEngine: NSObject {
 		await CoverArtLoader.shared.contents(of: url)
 	}
 
+	private func fetchAnimatedCover(for track: MediaRow) {
+		if track.albumId.isEmpty || track.albumId != self.animatedCoverAlbum { self.animatedCover = nil }
+		self.animatedCoverAlbum = track.albumId
+
+		Task {
+			let cover = await AnimatedCoverStore.shared.cover(for: .libraryTrack(id: track.id))
+			guard self.currentTrack?.id == track.id, self.animatedCover != cover else { return }
+			self.animatedCover = cover
+		}
+	}
+
 	private func fetchArtwork(for track: MediaRow) {
 		guard self.artworkCache[track.id] == nil, let url = track.highResCoverURL else { return }
 
@@ -1263,6 +1282,26 @@ extension PlayerEngine: MediaSessionRepresentable {
 	var content: (any MediaContentRepresentable)? {
 		guard let track = self.currentTrack else { return nil }
 
+		let artwork = track.highResCoverURL.map { url in
+			Artwork(id: track.id) { _ in
+				guard let data = await Self.artworkData(from: url) else { throw URLError(.cannotLoadFromNetwork) }
+				return try ArtworkRepresentation(data: data)
+			}
+		}
+
+		if let artwork, let animatedArtwork = self.animatedCover.flatMap({ Self.animatedArtwork($0) }) {
+			return MusicContent(
+				id: track.id,
+				songTitle: track.title,
+				artistName: track.artistName,
+				albumName: track.album ?? "",
+				type: .audio,
+				duration: .finite(max(self.duration, track.duration)),
+				artwork: artwork,
+				animatedArtwork: animatedArtwork
+			)
+		}
+
 		return MusicContent(
 			id: track.id,
 			songTitle: track.title,
@@ -1270,13 +1309,28 @@ extension PlayerEngine: MediaSessionRepresentable {
 			albumName: track.album ?? "",
 			type: .audio,
 			duration: .finite(max(self.duration, track.duration)),
-			artwork: track.highResCoverURL.map { url in
-				Artwork(id: track.id) { _ in
-					guard let data = await Self.artworkData(from: url) else { throw URLError(.cannotLoadFromNetwork) }
-					return try ArtworkRepresentation(data: data)
-				}
-			}
+			artwork: artwork
 		)
+	}
+
+	/// An animated cover the way the system takes it: files, asked for only when it is about to show them.
+	private static func animatedArtwork(_ cover: AnimatedCover) -> AnimatedArtwork? {
+		let square = cover.square?.mp4
+		let tall = cover.vertical?.mp4
+		var ratios: [AnimatedArtwork.AspectRatio] = []
+		if square != nil { ratios.append(.square) }
+		if tall != nil { ratios.append(.tall) }
+		guard let id = (tall ?? square)?.lastPathComponent else { return nil }
+
+		return AnimatedArtwork(id: id, supportedAspectRatios: ratios) { size, ratio in
+			guard let video = ratio == .tall ? tall : square else { throw URLError(.fileDoesNotExist) }
+			let frame = try await AnimatedCoverFiles.shared.firstFrame(of: video, fitting: size)
+			guard let data = UIImage(cgImage: frame).jpegData(compressionQuality: 0.9) else { throw URLError(.cannotDecodeContentData) }
+			return try ArtworkRepresentation(data: data)
+		} video: { _, ratio in
+			guard let video = ratio == .tall ? tall : square else { throw URLError(.fileDoesNotExist) }
+			return try await AnimatedCoverFiles.shared.file(for: video)
+		}
 	}
 
 	var playbackSnapshot: MediaPlaybackSnapshot? {

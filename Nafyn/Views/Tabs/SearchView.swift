@@ -7,7 +7,7 @@ struct SearchView: View {
 	@Environment(\.server) private var server: NafynServer?
 
 	@State private var query: String = ""
-	@State private var filter: SearchFilter = .all
+	@State private var filter: SearchFilter = .album
 	@State private var result: SearchResult? = nil
 	@State private var isSearching = false
 	@State private var searchTask: Task<Void, Never>? = nil
@@ -19,7 +19,6 @@ struct SearchView: View {
 			ScrollView {
 				VStack(alignment: .leading, spacing: 20) {
 					Picker(String(localized: "filter"), selection: self.$filter) {
-						Text("all").tag(SearchFilter.all)
 						Text("albums").tag(SearchFilter.album)
 						Text("artists").tag(SearchFilter.artist)
 						Text("tracks").tag(SearchFilter.track)
@@ -31,7 +30,7 @@ struct SearchView: View {
 							SkeletonTrackRows(count: 8)
 						}
 					} else if let result {
-						// ONE list, the most likely result on top (DESIGN.md "Search"); the filter above keeps only one kind
+						// in MusicBrainz' own order, of the kind picked above
 						SearchResultsList(result: result)
 					}
 				}
@@ -75,7 +74,7 @@ struct SearchView: View {
 		self.isSearching = true
 
 		do {
-			let result: SearchResult = try await server.send(Search.search(q: self.query, filter: self.filter == .all ? nil : self.filter))
+			let result: SearchResult = try await server.send(Search.search(q: self.query, filter: self.filter))
 			guard generation == self.searchGeneration, !Task.isCancelled else { return }
 			self.result = result
 			self.isSearching = false

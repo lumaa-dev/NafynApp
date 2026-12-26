@@ -105,7 +105,7 @@ struct AlbumDetailView: View {
 	}
 
 	private func header(_ album: AlbumDetail, palette: CoverPalette) -> some View {
-		CoverHeader(url: album.coverArt?.coverArtURL(size: 1000), palette: palette) {
+		CoverHeader(url: album.coverArt?.coverArtURL(size: 1000), palette: palette, animated: album.isDefaultRelease ? .album(id: album.id) : nil) {
 			if let type = album.type {
 				Text(type == .ep ? String(localized: "ep") : String(localized: "album"))
 					.font(DTFont.system(14, weight: .semibold))

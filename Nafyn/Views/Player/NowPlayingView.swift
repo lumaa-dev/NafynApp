@@ -24,6 +24,13 @@ struct NowPlayingView: View {
 	@State private var shownTrack: MediaRow? = PlaybackSource.track
 	@State private var isPresentingAddToPlaylist = false
 
+	/// The vertical video of the song's cover, once the server said there is one, and whether it has a picture yet.
+	@State private var video: AnimatedCover.Video?
+	@State private var isVideoReady = false
+	/// The whole window, safe areas included: what the video spreads over.
+	@State private var windowSize = CGSize.zero
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+
 	/// Whether the window is wider than tall, measured on the container rather than the screen.
 	@State private var isLandscape = false
 
@@ -43,6 +50,19 @@ struct NowPlayingView: View {
 	private var isWide: Bool {
 		self.isFolded || (self.horizontalSizeClass == .regular && self.isLandscape && self.verticalSizeClass != .compact)
 	}
+
+	/// Points the titles, actions, scrubber and transport need under an animated cover.
+	private static let controlsHeight: CGFloat = 300
+
+	/// The animated cover, in the one layout it is for (stacked, no panel open) and only when all of it fits above
+	/// the controls: it is never cropped to make room.
+	private var fittingVideo: AnimatedCover.Video? {
+		guard !self.reduceMotion, !self.isWide, !self.isShortLandscape, self.activePanel == nil else { return nil }
+		guard self.windowSize.width / animatedCoverRatio + Self.controlsHeight <= self.windowSize.height else { return nil }
+		return self.video
+	}
+
+	private var showsVideo: Bool { self.fittingVideo != nil && self.isVideoReady }
 
 	/// The panel currently on screen. A wide layout always has room for one, so it falls back to the queue.
 	private var visiblePanel: PanelTab? {
@@ -81,6 +101,14 @@ struct NowPlayingView: View {
 		// DESIGN.md "Contrast": the mesh is always dark (its scrim is sized to keep white labels at 7:1), so the labels are
 		// white whatever the device's appearance - `Color.primary` in the System theme's light mode was black on it
 		.environment(\.colorScheme, .dark)
+		// edge to edge, under the status bar, over the mesh it fades into
+		.background(alignment: .top) {
+			if let video = self.fittingVideo {
+				AnimatedCoverView(video: video, isReady: self.$isVideoReady)
+					.opacity(self.showsVideo ? 1 : 0)
+					.ignoresSafeArea()
+			}
+		}
 		.background {
 			if let track = self.shownTrack {
 				CoverMeshBackground(coverURL: track.setCoverSize(500))
@@ -88,6 +116,23 @@ struct NowPlayingView: View {
 			} else {
 				DTColor.background.ignoresSafeArea()
 			}
+		}
+		.animation(.easeInOut(duration: 0.25), value: self.showsVideo)
+		.task(id: self.shownTrack?.id) { await self.loadVideo() }
+		.onChange(of: self.shownTrack?.albumId) {
+			// another album: its still cover at once, never the last album's video
+			self.video = nil
+			self.isVideoReady = false
+		}
+		.onChange(of: self.fittingVideo) { _, video in
+			// taken off the screen (a panel opened): it comes back once its new player has a picture
+			if video == nil { self.isVideoReady = false }
+		}
+		.onGeometryChange(for: CGSize.self) { proxy in
+			let insets = proxy.safeAreaInsets
+			return CGSize(width: proxy.size.width + insets.leading + insets.trailing, height: proxy.size.height + insets.top + insets.bottom)
+		} action: { size in
+			self.windowSize = size
 		}
 		.onGeometryChange(for: Bool.self) { proxy in
 			proxy.size.width > proxy.size.height
@@ -126,6 +171,15 @@ struct NowPlayingView: View {
 		}
 	}
 
+	private func loadVideo() async {
+		guard let track = self.shownTrack else { return }
+		let video = await AnimatedCoverStore.shared.cover(for: .libraryTrack(id: track.id))?.vertical
+		// the next song of the album has the same video: it plays on
+		guard !Task.isCancelled, video != self.video else { return }
+		self.isVideoReady = false
+		self.video = video
+	}
+
 	@ViewBuilder
 	private func compactLayout(_ track: MediaRow) -> some View {
 		VStack(spacing: 0) {
@@ -136,7 +190,12 @@ struct NowPlayingView: View {
 					.padding(.bottom, 8)
 			}
 
-			if self.activePanel == nil {
+			if self.showsVideo {
+				// the video behind takes the room of the cover
+				Spacer(minLength: 0)
+				self.titles(track)
+					.frame(maxWidth: .infinity, alignment: .leading)
+			} else if self.activePanel == nil {
 				self.fullHeader(track)
 				Spacer(minLength: 20)
 			} else {
