@@ -27,10 +27,11 @@ private struct LenientPlaylistDetail: Decodable {
 	let entries: [LenientPlaylistEntry]
 	let entriesTotal: Int
 	let entriesHasMore: Bool
+	let entriesDuration: Double?
 	let viewer: PlaylistDetail.Viewer
 
 	var resolved: PlaylistDetail {
-		PlaylistDetail(playlist: playlist, owner: owner.resolved, members: members.map { $0.resolved }, entries: entries.map { $0.resolved }, entriesTotal: entriesTotal, entriesHasMore: entriesHasMore, viewer: viewer)
+		PlaylistDetail(playlist: playlist, owner: owner.resolved, members: members.map { $0.resolved }, entries: entries.map { $0.resolved }, entriesTotal: entriesTotal, entriesHasMore: entriesHasMore, entriesDuration: entriesDuration, viewer: viewer)
 	}
 }
 
@@ -67,19 +68,29 @@ extension NafynServer {
 enum PlaylistTrackOwnership {
 	private static let lock = NSLock()
 	nonisolated(unsafe) private static var owned: Set<String> = []
+	/// Seen in a playlist, and not the viewer's.
+	nonisolated(unsafe) private static var shared: Set<String> = []
 
 	static func record(mediaId: String, owned isOwned: Bool?) {
 		guard let isOwned else { return }
 		self.lock.withLock {
 			if isOwned {
 				self.owned.insert(mediaId)
+				self.shared.remove(mediaId)
 			} else {
 				self.owned.remove(mediaId)
+				self.shared.insert(mediaId)
 			}
 		}
 	}
 
 	static func isOwned(_ mediaId: String) -> Bool {
 		self.lock.withLock { self.owned.contains(mediaId) }
+	}
+
+	/// Known to be somebody else's. Any other track (from a library list, a mix) is the viewer's as far as we know: what a
+	/// screen that only has the track itself (the queue) goes by.
+	static func isShared(_ mediaId: String) -> Bool {
+		self.lock.withLock { self.shared.contains(mediaId) }
 	}
 }

@@ -22,13 +22,12 @@ struct MyPlaylistsView: View {
 						self.card(playlist)
 							.onAppear { paginator.loadNextPageIfNeeded(currentItem: playlist) }
 					}
+
+					PaginatorTailCards(paginator: paginator)
 				}
 				.padding()
 
-				if paginator.isLoadingPage {
-					SkeletonMusicGrid(count: 2)
-						.padding(.horizontal)
-				}
+				PaginatorError(paginator: paginator)
 			} else {
 				SkeletonMusicGrid()
 					.padding()
@@ -71,7 +70,7 @@ struct MyPlaylistsView: View {
 				ToolbarSpacer(.fixed, placement: .primaryAction)
 			}
 		}
-		.bulkSelectionToolbar(self.selection, allIds: self.paginator?.items.map(\.id) ?? []) {
+		.bulkSelectionToolbar(self.selection, allIds: self.paginator?.items.map(\.id) ?? [], hasMore: self.paginator?.hasMore ?? false, loadAll: { try await self.paginator?.loadAll() }, toast: self.toast) {
 			self.bulkActions
 		}
 		.toast(self.toast)

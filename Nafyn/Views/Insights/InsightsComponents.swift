@@ -61,7 +61,8 @@ extension InsightsSectionHeader where Trailing == EmptyView {
 	}
 }
 
-/// One entry of a ranked list (top track/album/artist/playlist), with its rank, artwork, and play count.
+/// One entry of a ranked list (top track/album/artist/playlist), with its rank, artwork, and how long it was played (what the
+/// ranking goes by, more than the number of plays).
 struct RankedEntityRow: View {
 	@Environment(\.server) private var server: NafynServer?
 
@@ -129,9 +130,9 @@ struct RankedEntityRow: View {
 	}
 
 	private var subtitle: String {
-		let plays = String(localized: "\(self.entity.playCount)-plays")
-		guard let entitySubtitle = self.entity.subtitle, !entitySubtitle.isEmpty else { return plays }
-		return "\(entitySubtitle) · \(plays)"
+		let played = InsightsFormat.minutes(self.entity.minutes)
+		guard let entitySubtitle = self.entity.subtitle, !entitySubtitle.isEmpty else { return played }
+		return "\(entitySubtitle) · \(played)"
 	}
 }
 

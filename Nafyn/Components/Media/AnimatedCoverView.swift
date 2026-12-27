@@ -4,8 +4,27 @@ import AVFoundation
 import Safyn
 import SwiftUI
 
-/// The shape of a vertical animated cover, width over height.
+/// The shape of a vertical animated cover, width over height - and of the still cover standing in the same place (a
+/// detail screen, Now Playing), so nothing around it moves when one takes over from the other.
 let animatedCoverRatio: CGFloat = 3 / 4
+
+extension View {
+	/// The bottom of a tall cover, still or animated, fades into what is behind it.
+	func tallCoverFade() -> some View {
+		self.mask {
+			LinearGradient(
+				stops: [
+					.init(color: .black, location: 0),
+					.init(color: .black, location: 0.86),
+					.init(color: .black.opacity(0.35), location: 0.95),
+					.init(color: .clear, location: 1)
+				],
+				startPoint: .top,
+				endPoint: .bottom
+			)
+		}
+	}
+}
 
 /// A vertical animated cover: a silent video that starts over forever while the app is in front, and stands still
 /// while it isn't. It is always whole (never cropped), fading out at the bottom only, into what is behind it.
@@ -27,18 +46,7 @@ struct AnimatedCoverView: View {
 			// another video is another player, so the last one's picture never shows under the new cover's name
 			.id(self.video.hls)
 			.aspectRatio(animatedCoverRatio, contentMode: .fit)
-			.mask {
-				LinearGradient(
-					stops: [
-						.init(color: .black, location: 0),
-						.init(color: .black, location: 0.86),
-						.init(color: .black.opacity(0.35), location: 0.95),
-						.init(color: .clear, location: 1)
-					],
-					startPoint: .top,
-					endPoint: .bottom
-				)
-			}
+			.tallCoverFade()
 			.allowsHitTesting(false)
 			.accessibilityHidden(true)
 			.onAppear { self.isOnScreen = true }

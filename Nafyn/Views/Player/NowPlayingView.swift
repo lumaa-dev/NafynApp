@@ -54,12 +54,16 @@ struct NowPlayingView: View {
 	/// Points the titles, actions, scrubber and transport need under an animated cover.
 	private static let controlsHeight: CGFloat = 300
 
-	/// The animated cover, in the one layout it is for (stacked, no panel open) and only when all of it fits above
-	/// the controls: it is never cropped to make room.
+	/// Whether the cover spreads edge to edge from the top of the screen: in the stacked layout with no panel open, and
+	/// only when a whole 3:4 one fits above the controls. Animated or not, the cover is then the same shape in the same
+	/// place, and the titles stand where they stand.
+	private var spreadsCover: Bool {
+		!self.isWide && !self.isShortLandscape && self.activePanel == nil
+			&& self.windowSize.width / animatedCoverRatio + Self.controlsHeight <= self.windowSize.height
+	}
+
 	private var fittingVideo: AnimatedCover.Video? {
-		guard !self.reduceMotion, !self.isWide, !self.isShortLandscape, self.activePanel == nil else { return nil }
-		guard self.windowSize.width / animatedCoverRatio + Self.controlsHeight <= self.windowSize.height else { return nil }
-		return self.video
+		self.spreadsCover && !self.reduceMotion ? self.video : nil
 	}
 
 	private var showsVideo: Bool { self.fittingVideo != nil && self.isVideoReady }
@@ -103,10 +107,21 @@ struct NowPlayingView: View {
 		.environment(\.colorScheme, .dark)
 		// edge to edge, under the status bar, over the mesh it fades into
 		.background(alignment: .top) {
-			if let video = self.fittingVideo {
-				AnimatedCoverView(video: video, isReady: self.$isVideoReady)
-					.opacity(self.showsVideo ? 1 : 0)
-					.ignoresSafeArea()
+			if self.spreadsCover, let track = self.shownTrack {
+				ZStack(alignment: .top) {
+					CoverImage(url: track.setCoverSize(1000), cornerRadius: 0, fallbackURL: track.listCoverURL, placeholder: .clear)
+						.aspectRatio(animatedCoverRatio, contentMode: .fit)
+						.tallCoverFade()
+						.opacity(self.showsVideo ? 0 : 1)
+
+					if let video = self.fittingVideo {
+						AnimatedCoverView(video: video, isReady: self.$isVideoReady)
+							.opacity(self.showsVideo ? 1 : 0)
+					}
+				}
+				.accessibilityHidden(true)
+				.ignoresSafeArea()
+				.transition(.opacity)
 			}
 		}
 		.background {
@@ -164,6 +179,7 @@ struct NowPlayingView: View {
 		}
 		// without a `navigationTransition` a `fullScreenCover` cannot be dismissed by dragging
 		.navigationTransition(.zoom(sourceID: "miniPlayer", in: self.namespace))
+		.passwordRequestSheet(isActive: true)
 		.sheet(isPresented: self.$isPresentingAddToPlaylist) {
 			if let trackId = self.shownTrack?.id {
 				AddToPlaylistSheet(mediaIds: [trackId])
@@ -183,15 +199,16 @@ struct NowPlayingView: View {
 	@ViewBuilder
 	private func compactLayout(_ track: MediaRow) -> some View {
 		VStack(spacing: 0) {
-			if let error = PlayerEngine.shared.lastError {
+			// (over an edge-to-edge cover the titles say it, with a way out)
+			if let error = PlayerEngine.shared.lastError, !self.spreadsCover {
 				Text(error)
 					.font(DTFont.system(13))
 					.foregroundStyle(DTColor.statusFailure)
 					.padding(.bottom, 8)
 			}
 
-			if self.showsVideo {
-				// the video behind takes the room of the cover
+			if self.spreadsCover {
+				// the cover behind takes the room above
 				Spacer(minLength: 0)
 				self.titles(track)
 					.frame(maxWidth: .infinity, alignment: .leading)
@@ -317,10 +334,8 @@ struct NowPlayingView: View {
 		.frame(maxWidth: .infinity)
 	}
 
-	/// The large-cover layout shown whenever neither the lyrics nor the queue panel is open. The cover
-	/// fills the available width (a large square, not the old fixed 300pt box) with the title/artist
-	/// left-aligned beneath it, matching the reference layout rather than the previous centered block —
-	/// `CoverMeshBackground` behind it is untouched.
+	/// The cover with the title/artist left-aligned beneath it, where it doesn't spread over the top of the screen (a
+	/// window too short for that, or the wide layouts).
 	@ViewBuilder
 	private func fullHeader(_ track: MediaRow) -> some View {
 		VStack(alignment: .leading, spacing: 16) {
@@ -335,7 +350,7 @@ struct NowPlayingView: View {
 
 	private func largeCover(_ track: MediaRow) -> some View {
 		CoverImage(url: track.setCoverSize(1000), fallbackURL: track.listCoverURL)
-			.aspectRatio(1, contentMode: .fit)
+			.aspectRatio(animatedCoverRatio, contentMode: .fit)
 	}
 
 	@ViewBuilder

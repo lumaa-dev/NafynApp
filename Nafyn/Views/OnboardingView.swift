@@ -1,5 +1,6 @@
 // Made by Lumaa
 
+import AuthenticationServices
 import SwiftUI
 import SwiftData
 import Safyn
@@ -8,15 +9,17 @@ import UnionToast
 struct OnboardingView: View {
 	@Environment(\.modelContext) private var modelContext: ModelContext
 	@Environment(\.verticalSizeClass) private var verticalSizeClass
-	@Query private var existingAuths: [AuthInfo]
+	@Environment(\.webAuthenticationSession) private var browser: WebAuthenticationSession
 
 	@Binding var onboarding: OnboardingView.OnboardingSteps
 
-	@State private var serverUrl: String = ""
-	@State private var username: String = ""
-	@State private var password: String = ""
+	/// Signing in again to an account whose session ran out: straight to the login form, with a way to another account.
+	private let isSigningInAgain: Bool
+	private let useAnother: () -> Void
 
-	@State private var instance: NafynInstance? = nil
+	@FocusState private var codeFocused: Bool
+	@State private var signIn: SignIn
+	@State private var isForgotPasswordPresented: Bool = false
 
 	@State private var onboardingBusy: Bool = false
 	@State private var showError: Bool = false
@@ -27,16 +30,23 @@ struct OnboardingView: View {
 			case .welcome:
 				return true
 			case .server:
-				return !self.serverUrl.isEmpty
+				return !self.signIn.serverURL.isEmpty
 			case .login:
-				return !self.username.isEmpty && !self.password.isEmpty
+				return self.signIn.canSubmit
 			case .complete:
 				return false
 		}
 	}
 
-	init(onboarding: Binding<OnboardingView.OnboardingSteps>) {
+	init(onboarding: Binding<OnboardingView.OnboardingSteps>, account: AuthInfo? = nil, useAnother: @escaping () -> Void = {}) {
 		self._onboarding = onboarding
+		self.isSigningInAgain = account != nil
+		self.useAnother = useAnother
+
+		let signIn = SignIn()
+		signIn.serverURL = account?.server ?? ""
+		signIn.username = account?.username ?? ""
+		self._signIn = State(initialValue: signIn)
 	}
 
 	var body: some View {
@@ -60,6 +70,45 @@ struct OnboardingView: View {
 			Label(self.errorMessage, systemImage: "xmark.seal")
 				.foregroundStyle(DTColor.textPrimary)
 		}
+		.sheet(isPresented: self.$isForgotPasswordPresented) {
+			ForgotPasswordSheet(signIn: self.signIn) { account in
+				self.perform { try self.finish(account); self.advance() }
+			}
+		}
+	}
+
+	/// Under the login form: a passkey, a forgotten password, another account.
+	private var otherWaysIn: some View {
+		VStack(spacing: 14) {
+			if self.signIn.canUsePasskey {
+				Button {
+					self.perform {
+						guard let account = try await self.signIn.signIn(browser: self.browser) else { return }
+						try self.finish(account)
+						self.advance()
+					}
+				} label: {
+					Label(String(localized: "login-passkey"), systemImage: "person.badge.key")
+						.frame(maxWidth: .infinity, minHeight: 20)
+				}
+				.buttonStyle(.hollow())
+			}
+
+			HStack(spacing: 24) {
+				Button(String(localized: "forgot-password")) {
+					self.isForgotPasswordPresented = true
+				}
+
+				if self.isSigningInAgain {
+					Button(String(localized: "use-another-account"), action: self.useAnother)
+				}
+			}
+			.font(DTFont.system(16))
+			.foregroundStyle(DTColor.textPrimary)
+			.underline()
+			.buttonStyle(.plain)
+		}
+		.disabled(self.onboardingBusy)
 	}
 
 	@ViewBuilder
@@ -103,7 +152,12 @@ struct OnboardingView: View {
 			}
 			.disabled(self.onboardingBusy || !self.isStepCompleted)
 			.buttonStyle(.filled())
-			.padding(.bottom)
+			.padding(.bottom, self.onboarding == .login ? 0 : nil)
+
+			if self.onboarding == .login {
+				self.otherWaysIn
+					.padding(.bottom)
+			}
 		}
 		.padding(.horizontal)
 		.frame(maxWidth: DTLayout.panelWidth)
@@ -113,7 +167,7 @@ struct OnboardingView: View {
 	private var stepView: some View {
 		switch self.onboarding {
 			case .server:
-				TextField(String(localized: "server.url"), text: $serverUrl)
+				TextField(String(localized: "server.url"), text: self.$signIn.serverURL)
 					.textFieldStyle(.pill)
 					.textContentType(.URL)
 					#if !os(macOS)
@@ -128,7 +182,7 @@ struct OnboardingView: View {
 					}
 			case .login:
 				VStack(alignment: .leading, spacing: 6.0) {
-					TextField(String(localized: "username"), text: $username)
+					TextField(String(localized: "username"), text: self.$signIn.username)
 						.textFieldStyle(.pill)
 						.textContentType(.username)
 						#if !os(macOS)
@@ -137,7 +191,7 @@ struct OnboardingView: View {
 						#endif
 						.autocorrectionDisabled()
 
-					SecureField(String(localized: "password"), text: $password)
+					SecureField(String(localized: "password"), text: self.$signIn.password)
 						.textFieldStyle(.pill)
 						.textContentType(.password)
 						.submitLabel(.go)
@@ -145,6 +199,18 @@ struct OnboardingView: View {
 							guard self.isStepCompleted && !self.onboardingBusy else { return }
 							self.nextStep()
 						}
+
+					if self.signIn.needsCode {
+						TwoFactorCodeField(code: self.$signIn.code)
+							.textFieldStyle(.pill)
+							.focused(self.$codeFocused)
+							.onAppear { self.codeFocused = true }
+
+						Text("two-factor-code-hint")
+							.font(DTFont.system(14))
+							.fixedSize(horizontal: false, vertical: true)
+							.foregroundStyle(DTColor.textPrimary)
+					}
 				}
 			default:
 				EmptyView()
@@ -152,17 +218,29 @@ struct OnboardingView: View {
 	}
 
 	private func nextStep() {
+		self.perform {
+			try await self.stepAction {
+				self.advance()
+			}
+		}
+	}
+
+	private func advance() {
 		let allCases: [OnboardingView.OnboardingSteps] = OnboardingView.OnboardingSteps.allCases
 		let curI: Int = allCases.firstIndex(of: self.onboarding) ?? 0
+		withAnimation {
+			self.showError = false
+			self.onboarding = allCases[min(curI + 1, allCases.count - 1)]
+		}
+	}
 
+	/// Runs something the person started, one at a time, and shows why it failed.
+	private func perform(_ work: @escaping () async throws -> Void) {
 		Task {
+			withAnimation { self.onboardingBusy = true }
+			defer { withAnimation { self.onboardingBusy = false } }
 			do {
-				try await self.stepAction {
-					withAnimation {
-						self.showError = false
-						self.onboarding = allCases[min(curI + 1, allCases.count - 1)]
-					}
-				}
+				try await work()
 			} catch {
 				print("[Onboarding Error] - \(error)")
 				withAnimation {
@@ -173,46 +251,22 @@ struct OnboardingView: View {
 		}
 	}
 
-	private func stepAction(onSuccess: () -> Void) async throws {
-		defer { withAnimation { self.onboardingBusy = false } }
-		withAnimation { self.onboardingBusy = true }
+	private func finish(_ account: SignIn.Account) throws {
+		try AuthInfo.save(account, in: self.modelContext)
+		UserDefaults.standard.set(true, forKey: "onboarded")
+	}
 
+	private func stepAction(onSuccess: () -> Void) async throws {
 		switch self.onboarding {
 			case .welcome:
 				onSuccess()
 			case .server:
-				var url: String = self.serverUrl
-				if !url.starts(with: "http://") && !url.starts(with: "https://") {
-					url = "https://\(url)"
-				}
-				while url.hasSuffix("/") {
-					url.removeLast()
-				}
-
-				guard let serverUrl: URL = URL(string: url) else { throw NafynError.invalidURL }
-				let instance: NafynInstance = try await NafynInstance.connect(appName: "Nafyn on \(DeviceManager.shared.deviceName)", to: serverUrl)
-
-				self.serverUrl = url
-				self.instance = instance
+				_ = try await self.signIn.connect()
 				onSuccess()
 			case .login:
-				guard let instance: NafynInstance = self.instance else { throw NafynError.invalidURL }
-				let server: NafynServer = NafynServer(instance: instance)
-				let response: AuthResponse = try await server.send(Auth.login(username: self.username, password: self.password))
-
-				let auth: AuthInfo = AuthInfo(
-					server: self.serverUrl,
-					username: self.username,
-					password: self.password,
-					token: response.token,
-					tokenExpire: Date.now.addingTimeInterval(60 * 60 * 24 * 7),
-					defaultAuth: self.existingAuths.isEmpty
-				)
-
-				self.modelContext.insert(auth)
-				try self.modelContext.save()
-
-				UserDefaults.standard.set(true, forKey: "onboarded")
+				// nothing yet: the account asks for a two-factor code, and the form now shows its field
+				guard let account = try await self.signIn.signIn() else { return }
+				try self.finish(account)
 				onSuccess()
 			case .complete:
 				onSuccess()

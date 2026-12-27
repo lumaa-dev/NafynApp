@@ -119,4 +119,15 @@ enum CoverPaletteExtractor {
 		}
 		return padded
 	}
+
+	/// A picture's dominant colours as hex, for ``CoverPalette``: a playlist's image, a mix's first cover. `nil` without one.
+	static func hexColors(of url: URL?) async -> [String]? {
+		guard url != nil else { return nil }
+		let colors = await Self.palette(for: url)
+		return colors.compactMap { color in
+			var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+			guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
+			return String(format: "#%02X%02X%02X", Int(red * 255), Int(green * 255), Int(blue * 255))
+		}
+	}
 }

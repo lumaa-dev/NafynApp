@@ -8,11 +8,13 @@ enum DeepLink: Equatable {
 	case requests
 	/// The Discover tab (someone featured a track).
 	case discover
+	/// Someone who can't log in asks this device for a new password: a sheet over whatever is on screen.
+	case passwordRequest
 
 	/// Parses the `nafyn` dictionary the server puts next to `aps` (see `server/utils/apn.ts`):
 	/// `musicbrainzId` + `type` open the album/track screen; a `requestId` alone opens the Requests tab; a
 	/// hand-written notification (`event: custom`, it leads nowhere) opens the notifications screen; a featured
-	/// track (`event: featured`) opens Discover.
+	/// track (`event: featured`) opens Discover, a request for a new password (`event: password`) its sheet.
 	init?(userInfo: [AnyHashable: Any]) {
 		guard let payload = userInfo["nafyn"] as? [String: Any] else { return nil }
 
@@ -20,6 +22,8 @@ enum DeepLink: Equatable {
 			self = .path(.notifications)
 		} else if payload["event"] as? String == "featured" {
 			self = .discover
+		} else if payload["event"] as? String == "password" {
+			self = .passwordRequest
 		} else if let mbid = payload["musicbrainzId"] as? String, !mbid.isEmpty, let type = payload["type"] as? String {
 			switch type {
 				case "album": self = .path(.album(id: mbid))
@@ -56,6 +60,8 @@ enum DeepLink: Equatable {
 				return navigator.currentTab == .requests && (navigator.currentPath[.requests] ?? []).isEmpty
 			case .discover:
 				return navigator.currentTab == .home && (navigator.currentPath[.home] ?? []).isEmpty
+			case .passwordRequest:
+				return PasswordRequestMonitor.shared.isPresented
 		}
 	}
 
@@ -95,6 +101,10 @@ enum DeepLink: Equatable {
 			case .discover:
 				Navigator.shared.currentTab = .home
 				Navigator.shared.currentPath[.home] = []
+			case .passwordRequest:
+				// it can't be shown over another sheet
+				Navigator.shared.sheet = nil
+				Task { await PasswordRequestMonitor.shared.check(reopen: true) }
 		}
 	}
 

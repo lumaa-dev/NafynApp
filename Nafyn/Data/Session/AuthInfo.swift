@@ -13,7 +13,7 @@ final class AuthInfo: Codable, Identifiable {
 	var defaultAuth: Bool
 
 	var id: String {
-		"\(server)-\(username)&\(self.password)"
+		"\(server)-\(username)"
 	}
 
 	init(server: String, username: String, password: String, token: String, tokenExpire: Date, defaultAuth: Bool) {

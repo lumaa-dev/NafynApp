@@ -133,20 +133,22 @@ struct CoverScrollView<Content: View>: View {
 }
 
 /// The top of a cover-themed detail screen: the cover edge to edge with no padding or rounded clipping, running
-/// up beneath the toolbar. `backgroundExtensionEffect()` extends it into the status bar / Dynamic Island area
-/// above it; below it sits the title block (`details`: album/track name and artist) on a blurred mirror of the
-/// cover that fades into the screen's uni-color. Pulled past its top, the header stays pinned to the top of
-/// the screen instead of stretching.
+/// up beneath the toolbar, with the title block (`details`: album/track name and artist) under it. Pulled past its
+/// top, the header stays pinned to the top of the screen instead of stretching.
+///
+/// Every cover - album, track, playlist or mix, still or animated - is 3:4 (``animatedCoverRatio``), cropped to fill it,
+/// from the very top of the screen, status bar included, and fades into the screen's uni-color at the bottom. One that is
+/// animated (`animated`) is covered by its vertical video once that has a picture, in the same place: nothing moves.
+///
+/// Where a 3:4 picture would leave no room for the title and the buttons (an iPad, a phone held sideways) the still
+/// cover is cropped to the height there is (`stillCover`): `backgroundExtensionEffect()` extends it into the status
+/// bar / Dynamic Island area above it, and below it the title block sits on a blurred mirror of the cover.
 ///
 /// The bottom is *not* `backgroundExtensionEffect()`: its copy there rendered darker than the cover's last row,
 /// leaving a hard step at the seam, and nothing in the modifier tunes that. A bottom `safeAreaInset` also made
 /// the effect size its copy from the container's whole safe area (tab bar included), spilling behind the list.
 /// The mirror here starts on the cover's own bottom row, so the seam is continuous. Must sit directly in a
 /// ``CoverScrollView``'s content.
-///
-/// A cover that is animated (`animated`) is replaced, once its video has a picture, by the vertical video: whole, edge
-/// to edge and up to the very top of the screen, status bar included. Where a 3:4 picture would leave no room for the
-/// title and the buttons (an iPad, a phone held sideways) the still cover stays.
 struct CoverHeader<Details: View>: View {
 	var url: URL?
 	var palette: CoverPalette
@@ -174,9 +176,14 @@ struct CoverHeader<Details: View>: View {
 	@State private var video: AnimatedCover.Video?
 	@State private var isVideoReady = false
 
+	/// Whether the screen has room for a whole 3:4 cover.
+	private var fitsTallCover: Bool {
+		self.viewport.width / animatedCoverRatio <= self.viewport.height * 0.75
+	}
+
 	/// The video, when there is one and the screen has room for all of it.
 	private var fittingVideo: AnimatedCover.Video? {
-		guard !self.reduceMotion, self.viewport.width / animatedCoverRatio <= self.viewport.height * 0.75 else { return nil }
+		guard !self.reduceMotion, self.fitsTallCover else { return nil }
 		return self.video
 	}
 
@@ -186,9 +193,16 @@ struct CoverHeader<Details: View>: View {
 		let overscroll = self.stretch?.overscroll ?? 0
 
 		Group {
-			if self.showsVideo {
+			if self.fitsTallCover {
 				VStack(spacing: 0) {
-					Color.clear.aspectRatio(animatedCoverRatio, contentMode: .fit)
+					Color.clear
+						.aspectRatio(animatedCoverRatio, contentMode: .fit)
+						.overlay {
+							self.picture
+								.clipped()
+								.tallCoverFade()
+								.opacity(self.showsVideo ? 0 : 1)
+						}
 					self.titleBlock
 				}
 			} else {
@@ -229,22 +243,25 @@ struct CoverHeader<Details: View>: View {
 		.padding(.bottom, 12)
 	}
 
+	@ViewBuilder
+	private var picture: some View {
+		if let artwork = self.artwork {
+			artwork
+		} else {
+			// the album's own color while loading, so a red cover never flashes gray first
+			CoverImage(url: self.url, cornerRadius: 0, placeholder: self.palette.background)
+		}
+	}
+
 	private var stillCover: some View {
 		VStack(spacing: 0) {
 			Color.clear
-				.aspectRatio(1, contentMode: .fit)
+				.aspectRatio(animatedCoverRatio, contentMode: .fit)
 				.frame(maxWidth: .infinity)
 				.frame(maxHeight: self.maxCoverHeight)
 				.overlay {
 					GeometryReader { proxy in
-						Group {
-							if let artwork = self.artwork {
-								artwork
-							} else {
-								// the album's own color while loading, so a red cover never flashes gray first
-								CoverImage(url: self.url, cornerRadius: 0, placeholder: self.palette.background)
-							}
-						}
+						self.picture
 						.frame(width: proxy.size.width, height: proxy.size.height)
 						.clipped()
 						.backgroundExtensionEffect()

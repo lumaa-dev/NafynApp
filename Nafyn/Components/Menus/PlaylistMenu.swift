@@ -213,7 +213,7 @@ private struct PlaylistCardMenuHost<Content: View>: View {
 				}
 			}
 			.sheet(isPresented: self.$showAddTracks) {
-				AddTracksToPlaylistSheet(playlistId: self.playlist.id, existingMediaIds: Set(self.detail?.entries.map { $0.media.id } ?? [])) {
+				AddTracksToPlaylistSheet(playlistId: self.playlist.id) {
 					self.onChanged?()
 				}
 			}

@@ -9,6 +9,8 @@ import Safyn
 final class BulkSelection {
 	var isActive = false
 	private(set) var ids: Set<String> = []
+	/// "Select all" is loading the rest of the list.
+	private(set) var isSelectingAll = false
 
 	var count: Int { self.ids.count }
 
@@ -24,6 +26,22 @@ final class BulkSelection {
 
 	func selectAll(_ ids: some Sequence<String>) {
 		self.ids.formUnion(ids)
+	}
+
+	/// Ticks a whole paginated list: `loadAll` brings the pages not loaded yet, then every ID there is gets ticked.
+	func selectAll(loading loadAll: @escaping () async throws -> Void, ids: @escaping () -> [String], onFailure: @escaping (Error) -> Void) {
+		guard !self.isSelectingAll else { return }
+		self.isSelectingAll = true
+		Task {
+			defer { self.isSelectingAll = false }
+			do {
+				try await loadAll()
+				// "Done" was tapped meanwhile: nothing is being selected any more
+				if self.isActive { self.selectAll(ids()) }
+			} catch {
+				onFailure(error)
+			}
+		}
 	}
 
 	func clear() {
@@ -66,29 +84,38 @@ struct SelectionMark: View {
 extension View {
 	/// The toolbar of a screen with bulk actions: "Select" to start; then a menu (Select all, plus `actions`,
 	/// which are disabled while nothing is ticked) and "Done".
-	func bulkSelectionToolbar<Actions: View>(_ selection: BulkSelection, allIds: [String], @ViewBuilder actions: @escaping () -> Actions) -> some View {
+	/// - Parameters:
+	///   - allIds: the IDs of every item loaded so far, read again once `loadAll` is done.
+	///   - hasMore: whether the server has items that are not loaded: "Select all" is about those too.
+	///   - loadAll: loads them.
+	///   - toast: where a failure to load them is shown.
+	func bulkSelectionToolbar<Actions: View>(_ selection: BulkSelection, allIds: @autoclosure @escaping () -> [String], hasMore: Bool = false, loadAll: (() async throws -> Void)? = nil, toast: ToastState? = nil, @ViewBuilder actions: @escaping () -> Actions) -> some View {
 		self.toolbar {
 			if selection.isActive {
 				ToolbarOverflowMenu {
-					let allSelected = !allIds.isEmpty && allIds.allSatisfy { selection.contains($0) }
+					let loadedIds = allIds()
+					let allSelected = !hasMore && !loadedIds.isEmpty && loadedIds.allSatisfy { selection.contains($0) }
 
 					Button {
 						if allSelected {
 							selection.clear()
+						} else if hasMore, let loadAll {
+							selection.selectAll(loading: loadAll, ids: allIds) { toast?.failure($0) }
 						} else {
-							selection.selectAll(allIds)
+							selection.selectAll(loadedIds)
 						}
 					} label: {
 						Label(allSelected ? String(localized: "deselect-all") : String(localized: "select-all"), systemImage: allSelected ? "circle" : "checkmark.circle")
 					}
 					.tint(Color.primary)
+					.disabled(selection.isSelectingAll)
 
 					Divider()
 
 					Group {
 						actions()
 					}
-					.disabled(selection.count == 0)
+					.disabled(selection.count == 0 || selection.isSelectingAll)
 				}
 
 				ToolbarItem(placement: .primaryAction) {
@@ -109,7 +136,7 @@ extension View {
 						Text(String(localized: "select"))
 					}
 					.tint(Color.primary)
-					.disabled(allIds.isEmpty)
+					.disabled(allIds().isEmpty)
 				}
 			}
 		}
@@ -117,7 +144,9 @@ extension View {
 
 	/// The title shown above the list while selecting: how many are ticked.
 	func bulkSelectionSubtitle(_ selection: BulkSelection) -> some View {
-		self.navigationSubtitle(selection.isActive ? String(localized: "\(selection.count)-selected") : "")
+		self.navigationSubtitle(
+			!selection.isActive ? "" : selection.isSelectingAll ? String(localized: "selecting-all") : String(localized: "\(selection.count)-selected")
+		)
 	}
 }
 
@@ -155,7 +184,9 @@ enum BulkActions {
 	/// be, the error is thrown.
 	static func trackIds(ofAlbums albumIds: [String], server: NafynServer) async throws -> [String] {
 		let (byAlbum, firstError) = await withTaskGroup(of: (String, [String]?, Error?).self) { group in
-			for id in albumIds {
+			var pending = albumIds.makeIterator()
+			func addNext() {
+				guard let id = pending.next() else { return }
 				group.addTask {
 					do {
 						let response: LibraryAlbumResponse = try await server.send(Library.album(id: id))
@@ -166,9 +197,12 @@ enum BulkActions {
 				}
 			}
 
+			for _ in 0 ..< 6 { addNext() }
+
 			var byAlbum: [String: [String]] = [:]
 			var firstError: Error? = nil
 			for await (id, tracks, error) in group {
+				addNext()
 				if let tracks { byAlbum[id] = tracks }
 				if firstError == nil { firstError = error }
 			}
@@ -181,7 +215,10 @@ enum BulkActions {
 
 	private static func run(_ ids: [String], _ work: @escaping @Sendable (String) async throws -> Void) async -> BulkResult {
 		await withTaskGroup(of: (String, Error?).self) { group in
-			for id in ids {
+			// a selection can be a whole library: a few requests at a time, not thousands at once
+			var pending = ids.makeIterator()
+			func addNext() {
+				guard let id = pending.next() else { return }
 				group.addTask {
 					do {
 						try await work(id)
@@ -191,9 +228,11 @@ enum BulkActions {
 					}
 				}
 			}
+			for _ in 0 ..< 6 { addNext() }
 
 			var result = BulkResult()
 			for await (id, error) in group {
+				addNext()
 				if let error {
 					result.error = result.error ?? error
 				} else {

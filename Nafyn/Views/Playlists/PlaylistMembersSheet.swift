@@ -21,13 +21,13 @@ struct PlaylistMembersSheet: View {
 		NavigationStack {
 			List {
 				Section(String(localized: "owner")) {
-					Text(self.owner.displayName ?? self.owner.username)
+					PersonLabel(person: .init(self.owner), pictureSize: 28)
 				}
 				.sheetRows()
 
 				Section(String(localized: "members")) {
 					ForEach(self.members, id: \.id) { member in
-						Text(member.displayName ?? member.username)
+						PersonLabel(person: .init(member), pictureSize: 28)
 							.swipeActions {
 								if self.isOwner {
 									Button(role: .destructive) {

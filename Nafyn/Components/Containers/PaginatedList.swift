@@ -17,28 +17,7 @@ struct PaginatedList<Item: Codable & Sendable & Identifiable & Hashable, RowCont
 					.onAppear { self.paginator.loadNextPageIfNeeded(currentItem: item) }
 			}
 
-			if self.paginator.isLoadingPage {
-				SkeletonTrackRows(count: self.paginator.items.isEmpty ? 8 : 2)
-					.listRowSeparator(.hidden)
-			}
-
-			if let error = self.paginator.error, self.paginator.items.isEmpty {
-				VStack(spacing: 12) {
-					Text(error.localizedDescription)
-						.font(DTFont.system(16))
-						.foregroundStyle(DTColor.textPrimary.opacity(0.7))
-						.multilineTextAlignment(.center)
-
-					Button(String(localized: "retry")) {
-						Task { await self.paginator.reset() }
-					}
-					.buttonStyle(.hollow())
-				}
-				.frame(maxWidth: .infinity)
-				.padding()
-				.listRowSeparator(.hidden)
-				.listRowBackground(Color.clear)
-			}
+			PaginatorTailRows(paginator: self.paginator)
 		}
 		.listStyle(.insetGrouped)
 		.scrollContentBackground(.hidden)

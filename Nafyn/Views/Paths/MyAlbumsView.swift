@@ -34,13 +34,14 @@ struct MyAlbumsView: View {
 						self.card(album)
 							.onAppear { paginator.loadNextPageIfNeeded(currentItem: album) }
 					}
+
+					PaginatorTailCards(paginator: paginator)
 				}
 				.padding()
 
-				if paginator.isLoadingPage {
-					SkeletonMusicGrid(count: 2)
-						.padding(.horizontal)
-				} else if self.mergedAlbums.isEmpty, !self.listKey.search.isEmpty, paginator.error == nil {
+				PaginatorError(paginator: paginator)
+
+				if !paginator.isLoadingPage, self.mergedAlbums.isEmpty, !self.listKey.search.isEmpty, paginator.error == nil {
 					Text("no-results")
 						.font(DTFont.system(18))
 						.foregroundStyle(DTColor.textPrimary.opacity(0.5))
@@ -95,7 +96,7 @@ struct MyAlbumsView: View {
 		}
 		.navigationTitle(String(localized: "albums"))
 		.bulkSelectionSubtitle(self.selection)
-		.bulkSelectionToolbar(self.selection, allIds: self.mergedAlbums.map(\.id)) {
+		.bulkSelectionToolbar(self.selection, allIds: self.mergedAlbums.map(\.id), hasMore: self.paginator?.hasMore ?? false, loadAll: { try await self.paginator?.loadAll() }, toast: self.toast) {
 			self.bulkActions
 		}
 		.toast(self.toast)

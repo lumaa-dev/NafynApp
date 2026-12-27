@@ -17,12 +17,7 @@ struct NotificationsView: View {
 	@AppStorage(NotificationInbox.autoReadKey) private var autoRead = true
 
 	@State private var filter: NotificationFilter = .all
-	@State private var items: [InboxNotification] = []
-	@State private var page = 0
-	@State private var hasMore = true
-	@State private var isLoading = false
-	@State private var loadError: Error? = nil
-	@State private var didLoad = false
+	@State private var paginator: Paginator<InboxNotification>? = nil
 	@State private var canCreate = false
 	@State private var isComposing = false
 	@State private var selection = BulkSelection()
@@ -31,30 +26,26 @@ struct NotificationsView: View {
 	/// When the screen was opened: "mark as read when opened" stops there, so one arriving meanwhile stays unread.
 	@State private var openedAt = Date()
 
+	private var items: [InboxNotification] { self.paginator?.items ?? [] }
+
 	var body: some View {
 		List {
-			if !self.didLoad {
+			if self.paginator == nil {
 				SkeletonTrackRows()
-			} else if self.items.isEmpty, let loadError {
-				// DESIGN.md "Error messages": where the list should have been
-				Text(loadError.localizedDescription)
-					.font(DTFont.system(15))
-					.foregroundStyle(DTColor.textPrimary.opacity(0.7))
-					.listRowBackground(Color.clear)
-			} else if self.items.isEmpty {
+			} else if let paginator, paginator.items.isEmpty, !paginator.hasMore {
 				Text(self.filter == .unread ? LocalizedStringKey("notifications-empty-unread") : LocalizedStringKey("notifications-empty"))
 					.font(DTFont.system(17))
 					.foregroundStyle(DTColor.textPrimary.opacity(0.7))
 					.frame(maxWidth: .infinity, alignment: .center)
 					.padding(.vertical, 40)
 					.listRowBackground(Color.clear)
-			} else {
-				ForEach(self.items) { notification in
+			} else if let paginator {
+				ForEach(paginator.items) { notification in
 					self.row(notification)
-						.onAppear {
-							if notification.id == self.items.last?.id { Task { await self.loadNextPage() } }
-						}
+						.onAppear { paginator.loadNextPageIfNeeded(currentItem: notification) }
 				}
+
+				PaginatorTailRows(paginator: paginator)
 			}
 		}
 		.listStyle(.insetGrouped)
@@ -105,7 +96,7 @@ struct NotificationsView: View {
 				ToolbarSpacer(.fixed, placement: .primaryAction)
 			}
 		}
-		.bulkSelectionToolbar(self.selection, allIds: self.items.map(\.id)) {
+		.bulkSelectionToolbar(self.selection, allIds: self.items.map(\.id), hasMore: self.paginator?.hasMore ?? false, loadAll: { try await self.paginator?.loadAll() }, toast: self.toast) {
 			Button {
 				self.mark(Array(self.selection.ids), read: true)
 				self.selection.end()
@@ -127,7 +118,7 @@ struct NotificationsView: View {
 			await self.reload()
 		}
 		.task {
-			guard !self.didLoad else { return }
+			guard self.paginator == nil else { return }
 			await self.reload()
 			self.canCreate = await self.mayCreate()
 			await self.readOnOpen()
@@ -210,15 +201,7 @@ struct NotificationsView: View {
 		}
 		guard let destination = Self.destination(of: notification) else { return }
 		if !notification.read { self.mark([notification.id], read: true) }
-		switch destination {
-			case .requests:
-				Navigator.shared.currentTab = .requests
-			case .discover:
-				Navigator.shared.currentTab = .home
-				Navigator.shared.currentPath[.home] = []
-			case .path(let path):
-				Navigator.shared.send(to: path)
-		}
+		destination.open()
 	}
 
 	private static func destination(of notification: InboxNotification) -> DeepLink? {
@@ -235,29 +218,15 @@ struct NotificationsView: View {
 	// MARK: - Loading
 
 	private func reload() async {
-		self.page = 0
-		self.hasMore = true
-		self.items = []
-		await self.loadNextPage()
-		self.didLoad = true
-	}
-
-	private func loadNextPage() async {
-		guard let server, self.hasMore, !self.isLoading else { return }
-		self.isLoading = true
-		defer { self.isLoading = false }
-		do {
-			let result: InboxNotificationPage = try await server.send(Notifications.list(filter: self.filter, page: self.page + 1, limit: 50))
-			let known = Set(self.items.map(\.id))
-			self.items += result.items.filter { !known.contains($0.id) }
-			self.page = result.page
-			self.hasMore = result.hasMore
-			self.loadError = nil
+		guard let server else { return }
+		let filter = self.filter
+		let paginator = Paginator<InboxNotification> { page, limit in
+			let result: InboxNotificationPage = try await server.send(Notifications.list(filter: filter, page: page, limit: limit))
 			NotificationInbox.shared.set(unread: result.unread)
-		} catch {
-			self.hasMore = false
-			self.loadError = error
+			return PaginatedResponse(items: result.items, page: result.page, limit: result.limit, total: result.total, hasMore: result.hasMore)
 		}
+		self.paginator = paginator
+		await paginator.reset()
 	}
 
 	private func mayCreate() async -> Bool {
@@ -276,8 +245,8 @@ struct NotificationsView: View {
 
 	private func mark(_ ids: [String], read: Bool) {
 		let targets = Set(ids)
-		let previous = self.items
-		self.items = self.items.map { item in
+		let previous = Dictionary(self.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+		self.paginator?.updateAll { item in
 			guard targets.contains(item.id), item.read != read else { return item }
 			return InboxNotification(id: item.id, kind: item.kind, title: item.title, body: item.body, titleKey: item.titleKey, bodyKey: item.bodyKey, args: item.args, imageUrl: item.imageUrl, link: item.link, sender: item.sender, createdAt: item.createdAt, read: read, readAt: read ? Int64(Date().timeIntervalSince1970 * 1000) : nil)
 		}
@@ -285,7 +254,7 @@ struct NotificationsView: View {
 			do {
 				try await NotificationInbox.shared.mark(ids, read: read)
 			} catch {
-				self.items = previous
+				self.paginator?.updateAll { previous[$0.id] ?? $0 }
 				self.toast.failure(error)
 			}
 		}

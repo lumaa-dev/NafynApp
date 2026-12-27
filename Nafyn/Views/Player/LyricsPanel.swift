@@ -61,6 +61,10 @@ struct LyricsPanel: View {
 	/// A hold just opened the share sheet: the line's own tap (seek) that ends it is ignored.
 	@State private var heldLine = false
 
+	/// The lyrics file being saved somewhere, while the system asks where.
+	@State private var exportedFile: URL?
+	@State private var toast = ToastState()
+
 	private struct SharedLine: Identifiable {
 		let lyrics: LyricsLayout
 		let lineId: String
@@ -81,8 +85,8 @@ struct LyricsPanel: View {
 			skeleton: { AnyView(SkeletonTextLines()) },
 			showsBackground: false
 		) { lyrics, _ in
-			if let layout = lyrics.map(LyricsLayout.init), !layout.paragraphs.isEmpty {
-				self.lyricsView(layout)
+			if let lyrics, case let layout = LyricsLayout(lyrics), !layout.paragraphs.isEmpty {
+				self.lyricsView(layout, source: lyrics)
 			} else {
 				Text("no-lyrics")
 					.font(DTFont.system(18))
@@ -95,7 +99,7 @@ struct LyricsPanel: View {
 	}
 
 	@ViewBuilder
-	private func lyricsView(_ lyrics: LyricsLayout) -> some View {
+	private func lyricsView(_ lyrics: LyricsLayout, source: Lyrics) -> some View {
 		let activeBreak = self.activeBreak(in: lyrics)
 		let index = LyricsTimingIndex(lyrics, configuration: self.karaokeConfiguration)
 
@@ -103,11 +107,17 @@ struct LyricsPanel: View {
 			ScrollView {
 				VStack(alignment: .leading, spacing: 18) {
 					ForEach(lyrics.paragraphs, id: \.id) { paragraph in
-						// only while it plays: the next lyric takes its place when it ends
-						if let pause = paragraph.breakBefore, pause == activeBreak {
-							self.breakView(pause)
-								.id(pause.id)
-								.transition(self.reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.85, anchor: .leading)))
+						// Its room is always there, only its picture comes and goes: a break that entered and left the
+						// content moved every lyric under it by a line, so a tap landed on the next lyric and the
+						// auto-scroll aimed at a place that was leaving.
+						if let pause = paragraph.breakBefore {
+							let isPlaying = pause == activeBreak
+							self.breakView(pause, isPlaying: isPlaying)
+								.opacity(isPlaying ? 1 : 0)
+								.scaleEffect(isPlaying || self.reduceMotion ? 1 : 0.85, anchor: .leading)
+								.animation(.easeOut(duration: 0.25), value: isPlaying)
+								.allowsHitTesting(false)
+								.accessibilityHidden(!isPlaying)
 						}
 
 						VStack(alignment: .leading, spacing: 18) {
@@ -134,11 +144,6 @@ struct LyricsPanel: View {
 				}
 				// the scroll view's own width (which the parent insets like the queue's), never the screen's
 				.frame(maxWidth: .infinity, alignment: .leading)
-				// the break leaves at once: while it faded out, its height was still leaving the content, so the
-				// scroll to the lyric that follows it was aimed at a position that kept moving and overshot
-				.transaction(value: activeBreak) { transaction in
-					transaction.animation = activeBreak == nil ? nil : .easeOut(duration: 0.25)
-				}
 			}
 			// DESIGN.md "Lyrics Panel": room above and below for the Liquid Glass controls
 			.contentMargins(.horizontal, 16, for: .scrollContent)
@@ -171,6 +176,8 @@ struct LyricsPanel: View {
 							.foregroundStyle(DTColor.textPrimary)
 					}
 					.tint(DTColor.textPrimary)
+
+					self.exportMenu(source)
 				} label: {
 					Label("more-actions", systemImage: "ellipsis")
 						.foregroundStyle(DTColor.textPrimary)
@@ -183,6 +190,10 @@ struct LyricsPanel: View {
 			.task(id: self.trackId) {
 				self.sourceLanguage = Self.detectLanguage(of: lyrics)
 			}
+			.fileMover(isPresented: Binding(get: { self.exportedFile != nil }, set: { if !$0 { self.exportedFile = nil } }), file: self.exportedFile) { result in
+				if case .failure(let error) = result { self.toast.failure(error) }
+			}
+			.toast(self.toast)
 			.sheet(item: self.$sharing) { shared in
 				LyricsShareSheet(
 					lyrics: shared.lyrics,
@@ -190,6 +201,43 @@ struct LyricsPanel: View {
 					initialLineId: shared.lineId
 				)
 			}
+		}
+	}
+
+	// MARK: - Export
+
+	/// "Export lyrics" as a file, in the formats these lyrics can be written in (subtitles need times).
+	private func exportMenu(_ lyrics: Lyrics) -> some View {
+		Menu {
+			ForEach(LyricsFileFormat.allCases.filter { lyrics.canBeWritten(as: $0) }) { format in
+				Button(format.name) { self.export(lyrics, as: format) }
+					.tint(DTColor.textPrimary)
+			}
+		} label: {
+			Label("export-lyrics", systemImage: "square.and.arrow.down")
+				.foregroundStyle(DTColor.textPrimary)
+		}
+		.tint(DTColor.textPrimary)
+	}
+
+	/// Writes the file aside, then the system asks where it goes (`fileMover`).
+	private func export(_ lyrics: Lyrics, as format: LyricsFileFormat) {
+		let track = PlaybackSource.track?.id == self.trackId ? PlaybackSource.track : nil
+		guard let text = lyrics.file(format, title: track?.title, artist: track?.artistName, album: track?.album, duration: track?.duration) else { return }
+
+		let name = [track?.artistName, track?.title].compactMap { $0 }.joined(separator: " - ")
+			.components(separatedBy: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)).joined(separator: "_")
+			.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+		do {
+			let folder = FileManager.default.temporaryDirectory.appending(path: "lyrics-export")
+			// what an earlier export left there when it was cancelled
+			try? FileManager.default.removeItem(at: folder)
+			try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+			let file = folder.appending(path: "\(name.isEmpty ? "Lyrics" : String(name.prefix(80))).\(format.fileExtension)")
+			try Data(text.utf8).write(to: file)
+			self.exportedFile = file
+		} catch {
+			self.toast.failure(error)
 		}
 	}
 
@@ -399,17 +447,11 @@ struct LyricsPanel: View {
 		return lyrics.paragraphs.lazy.compactMap(\.breakBefore).first { $0.id == id }
 	}
 
-	/// Scrolls the panel to the lyric (or break) now playing.
-	///
-	/// A break enters or leaves the content in the very update that moves the target: measured on that layout, the
-	/// scroll used to land a break's height past the lyric (an intro, mostly), and stay there until the next lyric.
-	/// So it waits for the new layout to exist, then aims again once the scroll and any transition have settled,
-	/// which puts back anything a layout change moved meanwhile.
+	/// Scrolls the panel to the lyric now playing, or to the one a break leads to. It aims again once the scroll has
+	/// settled, which puts back anything a layout change (a translation appearing) moved meanwhile.
 	private func follow(_ id: String, proxy: ScrollViewProxy) {
 		self.followTask?.cancel()
 		self.followTask = Task { @MainActor in
-			try? await Task.sleep(for: .milliseconds(60))
-			guard !Task.isCancelled, !self.isUserScrolling, self.timeline.scrollTarget == id else { return }
 			withAnimation(.smooth(duration: 0.4)) {
 				proxy.scrollTo(id, anchor: Self.activeAnchor)
 			}
@@ -423,13 +465,13 @@ struct LyricsPanel: View {
 	}
 
 	/// The countdown of an instrumental break, as tall as a line of lyrics and placed like one.
-	private func breakView(_ pause: LyricsLayout.Break) -> some View {
+	private func breakView(_ pause: LyricsLayout.Break, isPlaying: Bool) -> some View {
 		let clock = self.clock
 		return InstrumentalBreakView(
 			startTime: pause.startTime,
 			endTime: pause.endTime,
 			lyricFont: Self.font(32, useSystemFont: self.useSystemFont),
-			isPaused: !self.timeline.isPlaying,
+			isPaused: !isPlaying || !self.timeline.isPlaying,
 			time: { clock.time(at: $0) }
 		)
 	}
@@ -449,7 +491,11 @@ struct LyricsPanel: View {
 			}
 			// unsynced lyrics have no time to go to
 			guard synced else { return }
-			PlaybackSource.seek(to: line.startTime)
+			// a tap is not a scroll: the panel follows the song again from the lyric tapped
+			self.scrollResumeTask?.cancel()
+			self.isUserScrolling = false
+			// a hair inside the line: a position rounded down would still be the line (or the break) before it
+			PlaybackSource.seek(to: line.startTime + 0.01)
 		} label: {
 			VStack(alignment: isAlt ? .trailing : .leading, spacing: 6) {
 			Group {
@@ -537,16 +583,20 @@ struct LyricsTimingIndex: Equatable {
 	let lines: [Span]
 	/// Every instrumental break.
 	let breaks: [Span]
+	/// The lyric each break leads to, by the break's id.
+	let lineAfterBreak: [String: String]
 	/// When anything of a line's karaoke moves (lines with timed words only).
 	let windows: [String: ClosedRange<Double>]
 
 	init(_ lyrics: LyricsLayout, configuration: KaraokeConfiguration) {
 		var lines: [Span] = []
 		var breaks: [Span] = []
+		var lineAfterBreak: [String: String] = [:]
 		var windows: [String: ClosedRange<Double>] = [:]
 		for paragraph in lyrics.paragraphs {
 			if let pause = paragraph.breakBefore {
 				breaks.append(Span(id: pause.id, start: pause.startTime, end: pause.endTime))
+				lineAfterBreak[pause.id] = paragraph.lines.first?.id
 			}
 			for line in paragraph.lines {
 				lines.append(Span(id: line.id, start: line.startTime, end: line.endTime))
@@ -558,6 +608,7 @@ struct LyricsTimingIndex: Equatable {
 		}
 		self.lines = lyrics.isSynced ? lines : []
 		self.breaks = breaks
+		self.lineAfterBreak = lineAfterBreak
 		self.windows = lyrics.isSynced ? windows : [:]
 	}
 }
@@ -568,7 +619,8 @@ struct LyricsTimeline: Equatable {
 	/// Lines whose karaoke is moving: they read the clock every frame.
 	var liveLineIds: Set<String> = []
 	var activeBreakId: String? = nil
-	/// The line being sung (the first, when a background vocal overlaps it), else the break playing.
+	/// The line being sung (the first, when a background vocal overlaps it), else the one the break playing leads to:
+	/// already in place when it starts, so nothing moves when the break ends.
 	var scrollTarget: String? = nil
 	var isPlaying = false
 	/// The playback time when this was worked out.
@@ -595,7 +647,7 @@ struct LyricsTimeline: Equatable {
 			timeline.liveLineIds.insert(id)
 		}
 		timeline.activeBreakId = index.breaks.first { time >= $0.start && time < $0.end }?.id
-		if timeline.scrollTarget == nil { timeline.scrollTarget = timeline.activeBreakId }
+		if timeline.scrollTarget == nil { timeline.scrollTarget = timeline.activeBreakId.flatMap { index.lineAfterBreak[$0] } }
 		return timeline
 	}
 }

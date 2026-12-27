@@ -483,6 +483,22 @@
         }
       }
     },
+    "add-passkey" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a Passkey"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter une clé d'accès"
+          }
+        }
+      }
+    },
     "add-to-%lld-playlists" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -528,6 +544,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajouter des titres"
+          }
+        }
+      }
+    },
+    "add-tracks-none-left" : {
+      "comment" : "Add tracks sheet, when there is nothing left to add",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every track of your library is already in this playlist."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous les titres de votre bibliothèque sont déjà dans cette playlist."
           }
         }
       }
@@ -1260,6 +1293,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Changer l’image"
+          }
+        }
+      }
+    },
+    "change-password" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Password"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer le mot de passe"
           }
         }
       }
@@ -2774,6 +2823,23 @@
         }
       }
     },
+    "discover-shelf-never-listened" : {
+      "comment" : "Discover section: tracks of your library you never played",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never Listened"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jamais écoutés"
+          }
+        }
+      }
+    },
     "discover-shelf-playlists" : {
       "localizations" : {
         "en" : {
@@ -3760,6 +3826,23 @@
         }
       }
     },
+    "export-lyrics" : {
+      "comment" : "Menu: saves the lyrics as a file (TTML, LRC, SRT)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export Lyrics"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter les paroles"
+          }
+        }
+      }
+    },
     "feature-track" : {
       "localizations" : {
         "en" : {
@@ -4112,6 +4195,23 @@
         }
       }
     },
+    "filter-by-user" : {
+      "comment" : "Menu button: narrows everyone's library to one user",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter by User"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtrer par utilisateur"
+          }
+        }
+      }
+    },
     "find-someone" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4189,6 +4289,182 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suivi"
+          }
+        }
+      }
+    },
+    "forgot-password" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forgot your password?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mot de passe oublié ?"
+          }
+        }
+      }
+    },
+    "forgot-password-again" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask again"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redemander"
+          }
+        }
+      }
+    },
+    "forgot-password-changed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password changed. Sign in with it."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mot de passe changé. Connectez-vous avec."
+          }
+        }
+      }
+    },
+    "forgot-password-choose" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How do you want to prove it's you?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment voulez-vous prouver que c'est vous ?"
+          }
+        }
+      }
+    },
+    "forgot-password-dismissed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The request was refused on the other device."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La demande a été refusée sur l'autre appareil."
+          }
+        }
+      }
+    },
+    "forgot-password-expired" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nobody answered on the other device."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personne n'a répondu sur l'autre appareil."
+          }
+        }
+      }
+    },
+    "forgot-password-intro" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The account you can't sign in to."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le compte auquel vous n'arrivez pas à vous connecter."
+          }
+        }
+      }
+    },
+    "forgot-password-none" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This account isn't signed in anywhere and has no two-factor codes. Ask the administrator of this instance for help."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce compte n'est connecté nulle part et n'a pas de codes à deux facteurs. Demandez de l'aide à l'administrateur de cette instance."
+          }
+        }
+      }
+    },
+    "forgot-password-session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With a device I'm signed in on"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec un appareil connecté"
+          }
+        }
+      }
+    },
+    "forgot-password-totp" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With a two-factor code"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec un code à deux facteurs"
+          }
+        }
+      }
+    },
+    "forgot-password-waiting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Nafyn on the device you used last, and choose the new password there. This request ends after 10 minutes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez Nafyn sur le dernier appareil utilisé, et choisissez-y le nouveau mot de passe. Cette demande expire après 10 minutes."
           }
         }
       }
@@ -6422,6 +6698,40 @@
         }
       }
     },
+    "login" : {
+      "comment" : "Settings section: password, two-factor codes",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Login"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion"
+          }
+        }
+      }
+    },
+    "login-passkey" : {
+      "comment" : "Button of the sign-in screen",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use a Passkey"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser une clé d'accès"
+          }
+        }
+      }
+    },
     "lyrics-instrumental-break" : {
       "comment" : "Accessibility label of the countdown shown in the lyrics during an instrumental break.",
       "localizations" : {
@@ -7171,6 +7481,40 @@
         }
       }
     },
+    "NAFYN_PASSWORD_REQUEST_BODY" : {
+      "comment" : "Push notification; %@ is a device name",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asked from %@. Open Nafyn to choose a new one, or ignore this if it wasn't you."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demandé depuis %@. Ouvrez Nafyn pour en choisir un nouveau, ou ignorez si ce n'était pas vous."
+          }
+        }
+      }
+    },
+    "NAFYN_PASSWORD_REQUEST_TITLE" : {
+      "comment" : "Push notification",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change your password?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer votre mot de passe ?"
+          }
+        }
+      }
+    },
     "NAFYN_RELEASE_OUT_BODY" : {
       "comment" : "Push notification text, looked up by the system from the server's loc-key. Args: requests %1$@ requester, %2$@ title, %3$@ artist; releases %1$@ title, %2$@ artist",
       "extractionState" : "manual",
@@ -7829,6 +8173,38 @@
         }
       }
     },
+    "off" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactivé"
+          }
+        }
+      }
+    },
+    "on" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activé"
+          }
+        }
+      }
+    },
     "onboarding.complete" : {
       "comment" : "onboarding final step: description text",
       "localizations" : {
@@ -8102,6 +8478,71 @@
         }
       }
     },
+    "passkey" : {
+      "comment" : "A passkey without a name",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passkey"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clé d'accès"
+          }
+        }
+      }
+    },
+    "passkey-added" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passkey added"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clé d'accès ajoutée"
+          }
+        }
+      }
+    },
+    "passkeys" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passkeys"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clés d'accès"
+          }
+        }
+      }
+    },
+    "passkeys-footer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in without a password, here and on the web. They are made on your instance's own page."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez-vous sans mot de passe, ici et sur le web. Elles sont créées sur la page de votre instance."
+          }
+        }
+      }
+    },
     "password" : {
       "localizations" : {
         "en" : {
@@ -8114,6 +8555,135 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mot de passe"
+          }
+        }
+      }
+    },
+    "password-changed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password changed"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mot de passe changé"
+          }
+        }
+      }
+    },
+    "password-current" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current password"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mot de passe actuel"
+          }
+        }
+      }
+    },
+    "password-mismatch" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The two passwords are different."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les deux mots de passe sont différents."
+          }
+        }
+      }
+    },
+    "password-new" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New password"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau mot de passe"
+          }
+        }
+      }
+    },
+    "password-repeat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New password again"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau mot de passe, encore"
+          }
+        }
+      }
+    },
+    "password-request-body %@" : {
+      "comment" : "%@ is a device name",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” can't log in to your account and asked for a new password. If that's you, choose it here. If not, close this: nothing changes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » n'arrive pas à se connecter à votre compte et demande un nouveau mot de passe. Si c'est vous, choisissez-le ici. Sinon, fermez : rien ne change."
+          }
+        }
+      }
+    },
+    "password-request-dismiss" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That's not me"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce n'est pas moi"
+          }
+        }
+      }
+    },
+    "password-rule" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At least 8 characters."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au moins 8 caractères."
           }
         }
       }
@@ -8898,6 +9468,23 @@
         }
       }
     },
+    "remove-from-queue" : {
+      "comment" : "Menu action on a song that is up next",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from queue"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer de la file d'attente"
+          }
+        }
+      }
+    },
     "remove-uploaded-cover" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9450,6 +10037,23 @@
         }
       }
     },
+    "selecting-all" : {
+      "comment" : "Shown in place of the number selected while Select all loads the rest of a list",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecting everything…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélection de tout…"
+          }
+        }
+      }
+    },
     "send" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9678,6 +10282,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aléatoire"
+          }
+        }
+      }
+    },
+    "sign-out-others" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out my other devices"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déconnecter mes autres appareils"
           }
         }
       }
@@ -10521,6 +11141,198 @@
         }
       }
     },
+    "two-factor-code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "6-digit code"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code à 6 chiffres"
+          }
+        }
+      }
+    },
+    "two-factor-code-hint" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the code your authenticator app shows."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrez le code affiché par votre application d'authentification."
+          }
+        }
+      }
+    },
+    "two-factor-codes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two-Factor Codes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codes à deux facteurs"
+          }
+        }
+      }
+    },
+    "two-factor-copied" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key copied"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clé copiée"
+          }
+        }
+      }
+    },
+    "two-factor-copy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy the Key"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier la clé"
+          }
+        }
+      }
+    },
+    "two-factor-footer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two-factor codes come from an authenticator app and are asked for after your password. Apps that use the Subsonic API then need an API token."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les codes à deux facteurs viennent d'une application d'authentification et sont demandés après votre mot de passe. Les applications qui utilisent l'API Subsonic ont alors besoin d'un jeton API."
+          }
+        }
+      }
+    },
+    "two-factor-off-footer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your password to turn two-factor codes off."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrez votre mot de passe pour désactiver les codes à deux facteurs."
+          }
+        }
+      }
+    },
+    "two-factor-on-footer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your password to turn two-factor codes on."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrez votre mot de passe pour activer les codes à deux facteurs."
+          }
+        }
+      }
+    },
+    "two-factor-open" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in an Authenticator App"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir dans une app d'authentification"
+          }
+        }
+      }
+    },
+    "two-factor-setup-footer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add this key to your authenticator app, then enter the code it shows."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez cette clé à votre application d'authentification, puis entrez le code affiché."
+          }
+        }
+      }
+    },
+    "two-factor-turned-off" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two-factor codes are off"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codes à deux facteurs désactivés"
+          }
+        }
+      }
+    },
+    "two-factor-turned-on" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two-factor codes are on"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codes à deux facteurs activés"
+          }
+        }
+      }
+    },
     "unfollow-confirmation" : {
       "localizations" : {
         "en" : {
@@ -10773,6 +11585,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importer une pochette"
+          }
+        }
+      }
+    },
+    "use-another-account" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use another account"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser un autre compte"
           }
         }
       }

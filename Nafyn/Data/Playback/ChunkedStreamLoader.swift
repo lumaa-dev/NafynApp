@@ -12,6 +12,9 @@ import UniformTypeIdentifiers
 /// (`chunkSeconds` of audio each, sized from the file's average bitrate), and the next chunk is only fetched while
 /// the playhead is closer than `lookaheadSeconds` to the end of what was already delivered.
 ///
+/// What was fetched stays on the device while the song is loaded (``StreamedBytes``): "Repeat One" starts the song over
+/// without asking the server for it again.
+///
 /// The player is given a `nafyn-chunk://` URL (`wrapped(_:)`); this object turns it back into the real one.
 final class ChunkedStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
 	static let scheme = "nafyn-chunk"
@@ -44,6 +47,7 @@ final class ChunkedStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unche
 	private let playhead: @Sendable () -> TimeInterval
 	private let isStarved: @Sendable () -> Bool
 	private let session: URLSession
+	private let streamed = StreamedBytes()
 
 	private let lock = NSLock()
 	private var tasks: [ObjectIdentifier: Task<Void, Never>] = [:]
@@ -241,7 +245,10 @@ final class ChunkedStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unche
 		}
 	}
 
+	/// Bytes from `first`, up to `last`: the ones already streamed (which may stop short of `last`), else the server's.
 	private func fetch(from first: Int, to last: Int) async throws -> Data {
+		if let data = self.streamed.read(from: first, to: last) { return data }
+
 		var request = URLRequest(url: self.remoteURL)
 		request.setValue("bytes=\(first)-\(last)", forHTTPHeaderField: "Range")
 		let session = self.session
@@ -250,6 +257,7 @@ final class ChunkedStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unche
 		// 200 would be the whole file sent back for a range: it cannot be used as the chunk that was asked for
 		guard http.statusCode == 206 else { throw Self.statusError(http.statusCode) }
 		guard !data.isEmpty else { throw LoaderError(message: "Empty chunk") }
+		self.streamed.write(data, at: first)
 		return data
 	}
 

@@ -31,6 +31,8 @@ struct DiscoverView: View {
 	@State private var featuredPage: FeaturedPlaylistPage? = nil
 	@State private var replay: ReplayMix? = nil
 	@State private var allTimeCovers: [String] = []
+	/// Tracks of their own library they never played, picked by the server once a day.
+	@State private var neverPlayed: [MediaRow] = []
 	@State private var isFeaturing = false
 
 	var body: some View {
@@ -42,6 +44,7 @@ struct DiscoverView: View {
 							.padding(.horizontal)
 					}
 					self.highlights
+					self.neverListened
 					self.content
 				}
 				.padding(.vertical)
@@ -82,7 +85,8 @@ struct DiscoverView: View {
 		guard let server else { return }
 		async let featured: Void = self.loadFeatured()
 		async let replay: Void = self.loadReplay()
-		_ = await (featured, replay)
+		async let neverPlayed: Void = self.loadNeverPlayed()
+		_ = await (featured, replay, neverPlayed)
 		do {
 			let home: RecommendationHome = try await server.send(Recommendations.home(device: .ios, tzOffsetMinutes: TimeZone.current.secondsFromGMT() / 60))
 			self.phase = .loaded(home)
@@ -113,6 +117,11 @@ struct DiscoverView: View {
 		} else {
 			self.allTimeCovers = []
 		}
+	}
+
+	private func loadNeverPlayed() async {
+		guard let server else { return }
+		self.neverPlayed = (try? await server.send(Library.neverPlayed) as [MediaRow]) ?? []
 	}
 
 	/// Played from the Featured Tracks playlist (never a preview): the playlist is the queue, starting on it.
@@ -175,6 +184,35 @@ struct DiscoverView: View {
 								.contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 10))
 								.hoverEffect()
 								.accessibilityElement(children: .combine)
+							}
+							.buttonStyle(.plain)
+							.frame(width: 150)
+						}
+					}
+					.padding(.horizontal)
+				}
+				.scrollClipDisabled()
+			}
+		}
+	}
+
+	/// From the listening history, not the recommender: there whether personalization is on or off.
+	@ViewBuilder
+	private var neverListened: some View {
+		if !self.neverPlayed.isEmpty {
+			VStack(alignment: .leading, spacing: 10) {
+				Text("discover-shelf-never-listened")
+					.font(DTFont.serifItalic(25))
+					.foregroundStyle(DTColor.textPrimary)
+					.padding(.horizontal)
+
+				ScrollView(.horizontal, showsIndicators: false) {
+					LazyHStack(alignment: .top, spacing: 14) {
+						ForEach(self.neverPlayed) { track in
+							Button {
+								Navigator.shared.send(to: .libraryTrack(id: track.id))
+							} label: {
+								MusicCard(.media(track), onRemoved: { self.neverPlayed.removeAll { $0.id == track.id } })
 							}
 							.buttonStyle(.plain)
 							.frame(width: 150)

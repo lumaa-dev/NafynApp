@@ -14,6 +14,8 @@ struct TrackRow<Trailing: View>: View {
 	var index: String? = nil
 	var title: String
 	var subtitle: String? = nil
+	/// Who added the track, next to the subtitle (a playlist several people fill).
+	var person: PersonLabel.Person? = nil
 	var duration: TimeInterval
 	var fileSize: Int64? = nil
 	var dimmed: Bool = false
@@ -53,12 +55,17 @@ struct TrackRow<Trailing: View>: View {
 							.foregroundStyle(self.primaryText.opacity(self.dimmed && self.palette == nil ? 0.4 : 1.0))
 							.lineLimit(1)
 
-						if let subtitle {
-							Text(subtitle)
-								.font(DTFont.serif(16))
-								.foregroundStyle(self.secondaryText)
-								.lineLimit(1)
+						HStack(spacing: 8) {
+							if let subtitle {
+								Text(subtitle)
+									.lineLimit(1)
+							}
+							if let person {
+								PersonLabel(person: person)
+							}
 						}
+						.font(DTFont.serif(16))
+						.foregroundStyle(self.secondaryText)
 					}
 
 					Spacer()
@@ -108,7 +115,7 @@ private enum TrackRowFormatting {
 }
 
 extension TrackRow where Trailing == EmptyView {
-	init(coverURL: URL? = nil, index: String? = nil, title: String, subtitle: String? = nil, duration: TimeInterval, fileSize: Int64? = nil, dimmed: Bool = false, verticalPadding: CGFloat = 2, onTap: (() -> Void)? = nil) {
-		self.init(coverURL: coverURL, index: index, title: title, subtitle: subtitle, duration: duration, fileSize: fileSize, dimmed: dimmed, verticalPadding: verticalPadding, onTap: onTap, trailing: { EmptyView() })
+	init(coverURL: URL? = nil, index: String? = nil, title: String, subtitle: String? = nil, person: PersonLabel.Person? = nil, duration: TimeInterval, fileSize: Int64? = nil, dimmed: Bool = false, verticalPadding: CGFloat = 2, onTap: (() -> Void)? = nil) {
+		self.init(coverURL: coverURL, index: index, title: title, subtitle: subtitle, person: person, duration: duration, fileSize: fileSize, dimmed: dimmed, verticalPadding: verticalPadding, onTap: onTap, trailing: { EmptyView() })
 	}
 }

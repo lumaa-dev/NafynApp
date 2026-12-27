@@ -68,7 +68,7 @@ private struct MixDetailContent: View {
 		.animation(.easeOut(duration: 0.25), value: self.imageColors)
 		.task(id: self.mix.covers.first) {
 			guard !self.isSkeleton else { return }
-			self.imageColors = await Self.hexColors(of: self.leadCoverURL)
+			self.imageColors = await CoverPaletteExtractor.hexColors(of: self.leadCoverURL)
 		}
 		.toolbar {
 			ToolbarItem(placement: .primaryAction) {
@@ -94,7 +94,7 @@ private struct MixDetailContent: View {
 
 	/// The four covers as the header's picture, the mix's title and "Made for you" on them.
 	private func header(palette: CoverPalette) -> some View {
-		CoverHeader(url: nil, palette: palette, artwork: AnyView(MixCover(covers: self.mix.covers, size: 1000, cornerRadius: 0))) {
+		CoverHeader(url: nil, palette: palette, artwork: AnyView(MixCover(covers: self.mix.covers, size: 1000, cornerRadius: 0, fillsFrame: true))) {
 			Text(self.mix.label.localizedTitle)
 				.font(DTFont.serif(31))
 				.foregroundStyle(palette.primary)
@@ -111,6 +111,13 @@ private struct MixDetailContent: View {
 		Text(String(localized: "mix-summary-\(self.familiar.count)-\(self.suggestions.count)"))
 			.font(DTFont.system(16))
 			.foregroundStyle(palette.secondary)
+
+		// the tracks that play: a suggestion is a 30-second preview
+		if !self.familiar.isEmpty {
+			Text(TotalDuration.text(self.familiar.reduce(0) { $0 + $1.duration }))
+				.font(DTFont.system(16))
+				.foregroundStyle(palette.secondary)
+		}
 
 		if !self.mix.topArtists.isEmpty {
 			Text(self.mix.topArtists.prefix(4).joined(separator: ", "))
@@ -171,17 +178,6 @@ private struct MixDetailContent: View {
 						.overlay(palette.secondary.opacity(0.3))
 				}
 			}
-		}
-	}
-
-	/// The first cover's dominant colours as hex, for ``CoverPalette`` (as a playlist's image).
-	private static func hexColors(of url: URL?) async -> [String]? {
-		guard url != nil else { return nil }
-		let colors = await CoverPaletteExtractor.palette(for: url)
-		return colors.compactMap { color in
-			var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-			guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
-			return String(format: "#%02X%02X%02X", Int(red * 255), Int(green * 255), Int(blue * 255))
 		}
 	}
 

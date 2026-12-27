@@ -40,6 +40,8 @@ private struct PlaylistDetailContent: View {
 	@State private var showCoverPicker = false
 	@State private var coverPickerItem: PhotosPickerItem? = nil
 	@State private var showReorder = false
+	/// Seconds of the tracks removed since the playlist's total was read.
+	@State private var removedDuration: TimeInterval = 0
 	/// The playlist image's dominant colours (hex), for the cover-themed screen; `nil` until read (or without image).
 	@State private var imageColors: [String]? = nil
 
@@ -47,6 +49,9 @@ private struct PlaylistDetailContent: View {
 		self.playlistId = playlistId
 		self._detail = State(initialValue: initialDetail)
 	}
+
+	/// Who added what only says something when several people do.
+	private var isCollaborative: Bool { !self.detail.members.isEmpty }
 
 	private var canReorder: Bool {
 		self.detail.viewer.isOwner && self.detail.playlist.sortMode == .manual && (self.paginator?.hasMore == false) && !NetworkMonitor.shared.isOffline
@@ -95,6 +100,7 @@ private struct PlaylistDetailContent: View {
 		AdaptiveCoverDetail(palette: palette) {
 			self.header(palette: palette)
 		} compact: {
+			self.details(palette: palette)
 			self.actions
 			self.trackList(palette: palette)
 		} primary: {
@@ -105,14 +111,13 @@ private struct PlaylistDetailContent: View {
 		}
 		.task(id: self.detail.playlist.image) {
 			guard !self.isSkeleton else { return }
-			self.imageColors = await Self.hexColors(of: self.coverURL)
+			self.imageColors = await CoverPaletteExtractor.hexColors(of: self.coverURL)
 		}
 		.task(id: "\(self.detail.playlist.sortMode)-\(self.paginator != nil)") {
 			// sorting only what is scrolled into view would silently miss tracks
 			guard self.detail.playlist.sortMode != .manual, let paginator = self.paginator else { return }
-			while paginator.hasMore, paginator.error == nil, !Task.isCancelled {
-				await paginator.loadMore()
-			}
+			// (a failure shows under the list, with a way to go on)
+			try? await paginator.loadAll()
 		}
 		.task {
 			guard !self.isSkeleton, self.paginator == nil, let server else { return }
@@ -175,17 +180,17 @@ private struct PlaylistDetailContent: View {
 		}
 		.sheet(isPresented: self.$showEdit) {
 			PlaylistEditSheet(playlist: self.detail.playlist) { updated in
-				self.detail = PlaylistDetail(playlist: updated, owner: self.detail.owner, members: self.detail.members, entries: self.detail.entries, entriesTotal: self.detail.entriesTotal, entriesHasMore: self.detail.entriesHasMore, viewer: self.detail.viewer)
+				self.detail = PlaylistDetail(playlist: updated, owner: self.detail.owner, members: self.detail.members, entries: self.detail.entries, entriesTotal: self.detail.entriesTotal, entriesHasMore: self.detail.entriesHasMore, entriesDuration: self.detail.entriesDuration, viewer: self.detail.viewer)
 			}
 		}
 		.sheet(isPresented: self.$showMembers) {
 			PlaylistMembersSheet(playlistId: self.playlistId, owner: self.detail.owner, isOwner: self.detail.viewer.isOwner, members: self.detail.members) { updatedMembers in
-				self.detail = PlaylistDetail(playlist: self.detail.playlist, owner: self.detail.owner, members: updatedMembers, entries: self.detail.entries, entriesTotal: self.detail.entriesTotal, entriesHasMore: self.detail.entriesHasMore, viewer: self.detail.viewer)
+				self.detail = PlaylistDetail(playlist: self.detail.playlist, owner: self.detail.owner, members: updatedMembers, entries: self.detail.entries, entriesTotal: self.detail.entriesTotal, entriesHasMore: self.detail.entriesHasMore, entriesDuration: self.detail.entriesDuration, viewer: self.detail.viewer)
 			}
 		}
 		.sheet(isPresented: self.$showAddTracks) {
-			AddTracksToPlaylistSheet(playlistId: self.playlistId, existingMediaIds: Set(self.paginator?.items.map { $0.media.id } ?? [])) {
-				Task { await self.paginator?.reset() }
+			AddTracksToPlaylistSheet(playlistId: self.playlistId) {
+				Task { await self.reload() }
 			}
 		}
 		.sheet(isPresented: self.$showReorder) {
@@ -205,26 +210,20 @@ private struct PlaylistDetailContent: View {
 		}
 	}
 
-	/// The playlist image's dominant colours as hex, for ``CoverPalette``.
-	private static func hexColors(of url: URL?) async -> [String]? {
-		guard url != nil else { return nil }
-		let colors = await CoverPaletteExtractor.palette(for: url)
-		return colors.compactMap { color in
-			var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-			guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
-			return String(format: "#%02X%02X%02X", Int(red * 255), Int(green * 255), Int(blue * 255))
-		}
-	}
-
 	private func header(palette: CoverPalette) -> some View {
 		CoverHeader(url: self.coverURL, palette: palette) {
 			Text(self.detail.playlist.title)
 				.font(DTFont.serif(31))
 				.foregroundStyle(palette.primary)
 
-			Text(self.detail.owner.displayName ?? self.detail.owner.username)
-				.font(DTFont.serifItalic(20))
-				.foregroundStyle(palette.primary)
+			// the owner, then whoever adds tracks too
+			FlowLayout(spacing: 14) {
+				ForEach([self.detail.owner] + self.detail.members, id: \.id) { user in
+					PersonLabel(person: .init(user), pictureSize: 24)
+				}
+			}
+			.font(DTFont.serifItalic(20))
+			.foregroundStyle(palette.primary)
 		}
 	}
 
@@ -236,7 +235,7 @@ private struct PlaylistDetailContent: View {
 				.font(DTFont.system(18))
 				.foregroundStyle(palette.secondary)
 		}
-		Text("\(self.detail.entriesTotal) " + String(localized: "tracks"))
+		Text(TotalDuration.summary(tracks: self.paginator?.total ?? self.detail.entriesTotal, seconds: self.detail.entriesDuration.map { max(0, $0 - self.removedDuration) }))
 			.font(DTFont.system(16))
 			.foregroundStyle(palette.secondary)
 	}
@@ -298,11 +297,7 @@ private struct PlaylistDetailContent: View {
 					}
 				}
 
-				if paginator.isLoadingPage {
-					ProgressView()
-						.tint(DTColor.textPrimary)
-						.padding()
-				}
+				PaginatorTailRows(paginator: paginator, verticalPadding: 8)
 			}
 		}
 	}
@@ -312,7 +307,7 @@ private struct PlaylistDetailContent: View {
 	/// destructive actions. A track the viewer does not own (a collaborator's) has the items that need no library entry.
 	@ViewBuilder
 	private func trackRow(_ entry: PlaylistEntry, in entries: [PlaylistEntry]) -> some View {
-		let row = TrackRow(coverURL: entry.media.listCoverURL, title: entry.media.title, subtitle: entry.media.artistName, duration: entry.media.duration, fileSize: entry.media.fileSize, verticalPadding: 8) {
+		let row = TrackRow(coverURL: entry.media.listCoverURL, title: entry.media.title, subtitle: entry.media.artistName, person: self.isCollaborative ? .init(entry.addedBy) : nil, duration: entry.media.duration, fileSize: entry.media.fileSize, verticalPadding: 8) {
 			self.play(entry, in: entries)
 		}
 		let share = ExternalShareItem(title: entry.media.title, artist: entry.media.artistName)
@@ -347,26 +342,7 @@ private struct PlaylistDetailContent: View {
 
 		Divider()
 
-		ExternalLinkMenuItems(item: ExternalShareItem(title: entry.media.title, artist: entry.media.artistName))
-
-		Divider()
-
-		if DownloadManager.shared.isDownloaded(trackId: entry.media.id) {
-			Button(role: .destructive) {
-				DownloadManager.shared.deleteDownloads(trackIds: [entry.media.id])
-			} label: {
-				Label(String(localized: "remove-download"), systemImage: "arrow.down.circle.fill")
-			}
-			.tint(Color.red)
-		} else {
-			Button {
-				DownloadManager.shared.downloadTrack(entry.media)
-			} label: {
-				Label(String(localized: "download"), systemImage: "arrow.down.circle")
-			}
-			.tint(Color.primary)
-			.disabled(DownloadManager.shared.isDownloading(trackId: entry.media.id) || NetworkMonitor.shared.isOffline)
-		}
+		SharedTrackMenuItems(track: entry.media)
 
 		if let removal {
 			Divider()
@@ -389,13 +365,29 @@ private struct PlaylistDetailContent: View {
 		PlaybackSource.play(entry.media, queue: entries.map { $0.media }, recordContext: RecordContext(type: .playlist, refId: self.playlistId))
 	}
 
+	/// The whole playlist, not only what was scrolled to.
 	private func playAll(shuffle: Bool) {
-		var queue = self.sortedEntries.map({ $0.media })
-		guard !queue.isEmpty else { return }
-		if shuffle {
-			queue.shuffle()
+		Task {
+			do {
+				try await self.paginator?.loadAll()
+			} catch {
+				self.toast.failure(error)
+			}
+			var queue = self.sortedEntries.map({ $0.media })
+			guard !queue.isEmpty else { return }
+			if shuffle {
+				queue.shuffle()
+			}
+			PlaybackSource.play(queue[0], queue: queue, recordContext: RecordContext(type: .playlist, refId: self.playlistId), shuffled: shuffle)
 		}
-		PlaybackSource.play(queue[0], queue: queue, recordContext: RecordContext(type: .playlist, refId: self.playlistId), shuffled: shuffle)
+	}
+
+	/// The playlist again from the server, after tracks were added to it.
+	private func reload() async {
+		await self.paginator?.reset()
+		guard let server, let detail = try? await server.fetchPlaylistDetail(pid: self.playlistId) else { return }
+		self.detail = detail
+		self.removedDuration = 0
 	}
 
 	private func moveTracks(from: IndexSet, to: Int) {
@@ -421,6 +413,7 @@ private struct PlaylistDetailContent: View {
 			do {
 				_ = try await server.send(Playlist.removeTrack(pid: self.playlistId, eid: entry.entryId)) as RemovedResponse
 				self.paginator?.remove(where: { $0.entryId == entry.entryId })
+				self.removedDuration += entry.media.duration
 			} catch {
 				self.toast.failure(error)
 			}
@@ -430,7 +423,7 @@ private struct PlaylistDetailContent: View {
 	private func updateSortMode(_ mode: PlaylistSortMode) {
 		guard let server else { return }
 		let previous = self.detail.playlist
-		self.detail = PlaylistDetail(playlist: PlaylistRow(id: previous.id, ownerId: previous.ownerId, title: previous.title, description: previous.description, privacy: previous.privacy, image: previous.image, sortMode: mode, createdAt: previous.createdAt, updatedAt: previous.updatedAt), owner: self.detail.owner, members: self.detail.members, entries: self.detail.entries, entriesTotal: self.detail.entriesTotal, entriesHasMore: self.detail.entriesHasMore, viewer: self.detail.viewer)
+		self.detail = PlaylistDetail(playlist: PlaylistRow(id: previous.id, ownerId: previous.ownerId, title: previous.title, description: previous.description, privacy: previous.privacy, image: previous.image, sortMode: mode, createdAt: previous.createdAt, updatedAt: previous.updatedAt), owner: self.detail.owner, members: self.detail.members, entries: self.detail.entries, entriesTotal: self.detail.entriesTotal, entriesHasMore: self.detail.entriesHasMore, entriesDuration: self.detail.entriesDuration, viewer: self.detail.viewer)
 
 		Task {
 			do {
@@ -445,7 +438,7 @@ private struct PlaylistDetailContent: View {
 		guard let server else { return }
 		do {
 			let updated = try await server.send(Playlist.setImage(pid: self.playlistId, data: data, filename: "cover.jpg", mimeType: "image/jpeg")) as PlaylistRow
-			self.detail = PlaylistDetail(playlist: updated, owner: self.detail.owner, members: self.detail.members, entries: self.detail.entries, entriesTotal: self.detail.entriesTotal, entriesHasMore: self.detail.entriesHasMore, viewer: self.detail.viewer)
+			self.detail = PlaylistDetail(playlist: updated, owner: self.detail.owner, members: self.detail.members, entries: self.detail.entries, entriesTotal: self.detail.entriesTotal, entriesHasMore: self.detail.entriesHasMore, entriesDuration: self.detail.entriesDuration, viewer: self.detail.viewer)
 		} catch {
 			self.toast.failure(error)
 		}

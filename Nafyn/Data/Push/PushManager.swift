@@ -64,6 +64,8 @@ final class PushManager: NSObject {
 			UNNotificationCategory(identifier: "NAFYN_CUSTOM", actions: [], intentIdentifiers: [], options: []),
 			// someone featured a track on Discover
 			UNNotificationCategory(identifier: "NAFYN_FEATURED", actions: [], intentIdentifiers: [], options: []),
+			// someone who can't log in to this account asks for a new password
+			UNNotificationCategory(identifier: "NAFYN_PASSWORD", actions: [], intentIdentifiers: [], options: []),
 		])
 	}
 
@@ -212,6 +214,10 @@ extension PushManager: UNUserNotificationCenterDelegate {
 		DispatchQueue.main.async {
 			// it is also in the notifications screen now, and counts as unread there
 			Task { await NotificationInbox.shared.refresh() }
+			// the app is in front: the sheet itself comes up
+			if DeepLink(userInfo: info) == .passwordRequest {
+				Task { await PasswordRequestMonitor.shared.check(reopen: true) }
+			}
 			// already looking at what the notification is about: don't interrupt
 			if let link = DeepLink(userInfo: info), link.isCurrentlyVisible {
 				completionHandler([])

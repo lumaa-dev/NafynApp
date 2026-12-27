@@ -18,6 +18,9 @@ struct TrackMenuItems: View {
 	/// Offer "View track". Off where the menu already sits on that track's own screen.
 	var showsViewTrack = true
 
+	/// Shows the playlist picker instead of the app's own sheet: over the full player, which that sheet would be under.
+	var onAddToPlaylist: (() -> Void)?
+
 	/// Called when "Remove from playlist" is chosen (a playlist's rows); `nil` leaves the item out.
 	var onRemoveFromPlaylist: (() -> Void)?
 
@@ -27,10 +30,11 @@ struct TrackMenuItems: View {
 	/// Title + artist for "Open on YouTube" / "Share", when only the ID is known (taken from `track` otherwise).
 	var share: ExternalShareItem?
 
-	init(track: MediaRow, showsViewTrack: Bool = true, onDelete: (() -> Void)? = nil) {
+	init(track: MediaRow, showsViewTrack: Bool = true, onAddToPlaylist: (() -> Void)? = nil, onDelete: (() -> Void)? = nil) {
 		self.trackId = track.id
 		self.track = track
 		self.showsViewTrack = showsViewTrack
+		self.onAddToPlaylist = onAddToPlaylist
 		self.onDelete = onDelete
 		self.share = ExternalShareItem(title: track.title, artist: track.artistName)
 	}
@@ -48,7 +52,11 @@ struct TrackMenuItems: View {
 		// Categories, in the order Nafyn's DESIGN.md sets, each ending in a divider: "View" and playlists,
 		// modifications, destructive actions. (Playback - Play / Shuffle - is added by the caller, above.)
 		Button {
-			Navigator.shared.sheet = Navigator.Paths.addToPlaylist(mediaIds: [self.trackId])
+			if let onAddToPlaylist = self.onAddToPlaylist {
+				onAddToPlaylist()
+			} else {
+				Navigator.shared.sheet = Navigator.Paths.addToPlaylist(mediaIds: [self.trackId])
+			}
 		} label: {
 			Label(String(localized: "add-to-playlist"), systemImage: "text.badge.plus")
 		}

@@ -301,6 +301,7 @@ struct AlbumDetailView: View {
 	@ViewBuilder
 	private func footer(_ album: AlbumDetail, palette: CoverPalette) -> some View {
 		VStack(alignment: .leading, spacing: 4) {
+			Text(TotalDuration.summary(tracks: album.tracks.count, seconds: album.tracks.reduce(0) { $0 + $1.duration }))
 			if let releaseDate = album.releaseDate {
 				Text(releaseDate.formatted(date: .abbreviated, time: .omitted))
 			}

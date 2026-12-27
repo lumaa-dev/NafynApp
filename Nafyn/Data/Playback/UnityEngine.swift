@@ -33,7 +33,7 @@ final class UnityEngine {
 	private(set) var remoteState: UnityPlaybackState? = nil {
 		didSet {
 			self.refreshRemoteQueue(old: oldValue)
-			self.refreshRemoteClock()
+			self.refreshRemoteClock(old: oldValue)
 		}
 	}
 
@@ -76,8 +76,7 @@ final class UnityEngine {
 	@ObservationIgnored private var trailingCommands: [String: Task<Void, Never>] = [:]
 	@ObservationIgnored private var optimistic = Optimistic()
 	@ObservationIgnored private var remoteClock: Timer?
-	@ObservationIgnored private var remoteTimeBase: TimeInterval = 0
-	@ObservationIgnored private var remoteTimeAt = Date()
+	@ObservationIgnored private var remotePosition = RemoteClock()
 
 	/// Minimum gap between two state publishes (or two throttled commands); the server allows 30 messages per
 	/// second per socket, this keeps well under it while still feeling immediate.
@@ -448,6 +447,8 @@ final class UnityEngine {
 	private func applyOptimistically(_ command: UnityCommand) {
 		guard var state = self.remoteState else { return }
 		let now = Date()
+		// the last report's position is up to a second old: the clock's is where the song is now
+		state.currentTime = self.remoteTime
 
 		switch command {
 			case .play:
@@ -479,18 +480,20 @@ final class UnityEngine {
 		self.remoteState = state
 	}
 
-	/// Re-bases the local clock on every report, and runs it only while the master is playing.
-	private func refreshRemoteClock() {
+	/// Hands every report to the local clock (``RemoteClock``), which ticks only while the master is playing.
+	private func refreshRemoteClock(old: UnityPlaybackState?) {
 		guard let state = self.remoteState else {
 			self.remoteClock?.invalidate()
 			self.remoteClock = nil
+			self.remotePosition = RemoteClock()
 			self.remoteTime = 0
 			return
 		}
 
-		self.remoteTimeBase = state.currentTime
-		self.remoteTimeAt = Date()
-		self.remoteTime = state.currentTime
+		let now = Date()
+		let jumped = old == nil || old?.currentIndex != state.currentIndex || old?.duration != state.duration || self.optimistic.seek != nil
+		self.remotePosition.report(state.currentTime, isPlaying: state.isPlaying, jumped: jumped, at: now)
+		self.remoteTime = self.remotePosition.time(at: now)
 
 		guard state.isPlaying else {
 			self.remoteClock?.invalidate()
@@ -502,7 +505,7 @@ final class UnityEngine {
 		self.remoteClock = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
 			MainActor.assumeIsolated {
 				guard let self, let state = self.remoteState, state.isPlaying else { return }
-				let estimate = self.remoteTimeBase + Date().timeIntervalSince(self.remoteTimeAt)
+				let estimate = self.remotePosition.time(at: Date())
 				self.remoteTime = state.duration > 0 ? min(estimate, state.duration) : estimate
 			}
 		}

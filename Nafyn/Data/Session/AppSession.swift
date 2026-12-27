@@ -34,6 +34,7 @@ final class AppSession {
 		DownloadManager.shared.configure(server: server)
 		PushManager.shared.configure(server: server)
 		NotificationInbox.shared.configure(server: server)
+		PasswordRequestMonitor.shared.start(server: server)
 
 		Task {
 			self.userId = (try? await server.send(User.me) as NafynUser)?.id
@@ -47,6 +48,7 @@ final class AppSession {
 		self.server = nil
 		self.userId = nil
 		NotificationInbox.shared.signOut()
+		PasswordRequestMonitor.shared.signOut()
 		SpotlightIndexer.shared.reset()
 		Task { await LibraryCatalog.shared.invalidate() }
 	}
@@ -78,6 +80,9 @@ final class AppSession {
 	/// Reuses the saved session; a new one (`Auth.login`, which shows up as another "Nafyn on iOS" device
 	/// in the user's sessions) is only created when the server rejects the saved token, or when there is
 	/// none. A network failure never logs in: the token is still good, the server is just unreachable.
+	///
+	/// Throws ``SignInRequired`` when only the person can sign in again: after a passkey there is no password to use, and
+	/// the saved one doesn't do for an account with two-factor codes, or once it was changed.
 	static func connect(auth: AuthInfo, context: ModelContext) async throws -> NafynServer? {
 		guard let url = URL(string: auth.server) else { return nil }
 		let instance = try await NafynInstance.connect(appName: "Nafyn on \(DeviceManager.shared.modelName)", to: url)
@@ -95,7 +100,15 @@ final class AppSession {
 		}
 
 		server.authToken = nil
-		let response: AuthResponse = try await server.send(Auth.login(username: auth.username, password: auth.password))
+		guard !auth.password.isEmpty else { throw SignInRequired() }
+		let response: AuthResponse
+		do {
+			response = try await server.send(Auth.login(username: auth.username, password: auth.password))
+		} catch NafynError.unauthenticated {
+			throw SignInRequired()
+		} catch NafynError.server(let statusCode, _) where statusCode == 401 {
+			throw SignInRequired()
+		}
 		server.authToken = response.token
 
 		// persist the fresh session, otherwise every launch would log in again
@@ -105,6 +118,9 @@ final class AppSession {
 
 		return server
 	}
+
+	/// The saved account can't be signed in to without the person.
+	struct SignInRequired: Error {}
 
 	private enum SessionCheck {
 		case valid

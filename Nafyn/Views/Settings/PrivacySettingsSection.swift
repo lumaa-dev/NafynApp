@@ -17,6 +17,8 @@ struct PrivacySettingsSection: View {
 
 	var body: some View {
 		Group {
+			LoginSecuritySections(toast: self.toast)
+
 			// GDPR art. 21: objecting to the profiling behind mixes and Discover stops it and deletes what it built
 			if let recommendations, recommendations.available {
 				Section {

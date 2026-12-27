@@ -11,6 +11,17 @@ import Safyn
 struct QueuePanel: View {
 	private let actionsId = "queue-actions"
 
+	@Environment(\.server) private var server: NafynServer?
+
+	@State private var toast = ToastState()
+	@State private var pendingDelete: MediaRow? = nil
+	/// The playlist picker over this panel: the app's own sheets are under the full player.
+	@State private var addingToPlaylist: PickedTrack? = nil
+
+	private struct PickedTrack: Identifiable {
+		let id: String
+	}
+
 	private var engine: PlayerEngine { PlayerEngine.shared }
 
 	/// Indices into `PlaybackSource.queue` of what plays next, in playing order.
@@ -40,6 +51,7 @@ struct QueuePanel: View {
 								self.row(track, highlighted: false)
 							}
 							.buttonStyle(.plain)
+							.contextMenu { self.menu(for: track) }
 						}
 					} header: {
 						self.sectionTitle("queue-history")
@@ -67,13 +79,10 @@ struct QueuePanel: View {
 								self.row(queue[index], highlighted: false)
 							}
 							.buttonStyle(.plain)
+							.contextMenu { self.menu(for: queue[index], queueIndex: index) }
 							.swipeActions {
 								Button(role: .destructive) {
-									if PlaybackSource.isRemote {
-										UnityEngine.shared.sendCommand(.removeFromQueue(index: index))
-									} else {
-										self.engine.removeFromQueue(at: index)
-									}
+									self.removeFromQueue(at: index)
 								} label: {
 									Label(String(localized: "remove"), systemImage: "trash")
 								}
@@ -99,6 +108,71 @@ struct QueuePanel: View {
 			.scrollEdgeEffectStyle(.soft, for: .all)
 			.onAppear {
 				proxy.scrollTo(self.actionsId, anchor: .top)
+			}
+		}
+		.toast(self.toast)
+		.sheet(item: self.$addingToPlaylist) { track in
+			AddToPlaylistSheet(mediaIds: [track.id])
+		}
+		.alert(
+			String(localized: "delete-track-confirm"),
+			isPresented: Binding(get: { self.pendingDelete != nil }, set: { if !$0 { self.pendingDelete = nil } }),
+			presenting: self.pendingDelete
+		) { track in
+			Button(String(localized: "cancel"), role: .cancel) {}
+			Button(String(localized: "delete"), role: .destructive) {
+				self.delete(track)
+			}
+		}
+	}
+
+	/// The menu the same track has in the library's list (DESIGN.md "Context Menus": a component always has the same
+	/// menu), plus "Remove from queue" for a song that is up next.
+	@ViewBuilder
+	private func menu(for track: MediaRow, queueIndex: Int? = nil) -> some View {
+		if PlaylistTrackOwnership.isShared(track.id) {
+			SharedTrackMenuItems(track: track)
+
+			if let queueIndex {
+				Divider()
+				self.removeFromQueueButton(at: queueIndex)
+			}
+		} else {
+			TrackMenuItems(track: track, onAddToPlaylist: { self.addingToPlaylist = PickedTrack(id: track.id) }) {
+				self.pendingDelete = track
+			}
+
+			if let queueIndex {
+				self.removeFromQueueButton(at: queueIndex)
+			}
+		}
+	}
+
+	private func removeFromQueueButton(at index: Int) -> some View {
+		Button(role: .destructive) {
+			self.removeFromQueue(at: index)
+		} label: {
+			Label(String(localized: "remove-from-queue"), systemImage: "minus.circle")
+		}
+		.tint(Color.red)
+	}
+
+	private func removeFromQueue(at index: Int) {
+		if PlaybackSource.isRemote {
+			UnityEngine.shared.sendCommand(.removeFromQueue(index: index))
+		} else {
+			self.engine.removeFromQueue(at: index)
+		}
+	}
+
+	private func delete(_ track: MediaRow) {
+		guard let server else { return }
+		Task {
+			do {
+				try await server.removeFromLibrary(track)
+				NotificationCenter.default.post(name: .nafynLibraryChanged, object: nil)
+			} catch {
+				self.toast.failure(error)
 			}
 		}
 	}

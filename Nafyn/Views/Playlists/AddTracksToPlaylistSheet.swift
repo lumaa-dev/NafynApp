@@ -3,50 +3,88 @@
 import SwiftUI
 import Safyn
 
-/// Given a playlist, browse the user's owned tracks and add them one at a time. Mirrors the web app's
-/// `AddTracksModal.vue`.
+/// Given a playlist, browse the user's tracks that are not in it yet and add them one at a time: searched, sorted and
+/// paged by the server like the Tracks screen. An added track leaves the list. Mirrors the web app's `AddTracksModal.vue`.
 struct AddTracksToPlaylistSheet: View {
 	@Environment(\.server) private var server: NafynServer?
 	@Environment(\.dismiss) private var dismiss
 
 	var playlistId: String
-	var existingMediaIds: Set<String>
+	/// Called once, when the sheet closes and something was added.
 	var onAdded: () -> Void
 
 	@State private var paginator: Paginator<MediaRow>? = nil
 	@State private var toast = ToastState()
-	@State private var addingId: String? = nil
-	@State private var addedIds: Set<String> = []
+	@State private var addingIds: Set<String> = []
+	@State private var didAdd = false
+	@State private var searchText = ""
+	@State private var sort: LibrarySort = .added
+
+	private struct ListKey: Equatable {
+		var search: String
+		var sort: LibrarySort
+	}
+
+	private var listKey: ListKey {
+		ListKey(search: self.searchText.trimmingCharacters(in: .whitespacesAndNewlines), sort: self.sort)
+	}
 
 	var body: some View {
 		NavigationStack {
-			Group {
+			List {
 				if let paginator {
-					List(paginator.items) { track in
+					ForEach(paginator.items) { track in
 						self.row(track)
 							.onAppear { paginator.loadNextPageIfNeeded(currentItem: track) }
 							.sheetRows()
 					}
-					.listStyle(.insetGrouped)
-					.scrollEdgeEffectStyle(.soft, for: .all)
-				} else {
-					List {
-						SkeletonTrackRows(showsCover: false)
-							.sheetRows()
+
+					PaginatorTailRows(paginator: paginator)
+						.sheetRows()
+
+					if paginator.items.isEmpty, !paginator.hasMore {
+						Text(self.listKey.search.isEmpty ? LocalizedStringKey("add-tracks-none-left") : LocalizedStringKey("no-results"))
+							.font(DTFont.system(18))
+							.foregroundStyle(DTColor.textPrimary.opacity(0.7))
+							.multilineTextAlignment(.center)
+							.frame(maxWidth: .infinity)
+							.padding(.top, 40)
+							.listRowSeparator(.hidden)
+							.listRowBackground(Color.clear)
 					}
-					.listStyle(.insetGrouped)
+				} else {
+					SkeletonTrackRows()
+						.sheetRows()
 				}
 			}
+			.listStyle(.insetGrouped)
+			.scrollContentBackground(.hidden)
+			.scrollEdgeEffectStyle(.soft, for: .all)
 			.background(DTColor.background.ignoresSafeArea())
-			.task {
-				guard self.paginator == nil, let server else { return }
+			// `id` runs this again on every change of the search or the order and cancels the previous run: the sleep is
+			// the debounce, the first run goes straight through
+			.task(id: self.listKey) {
+				guard let server else { return }
+				if self.paginator != nil {
+					try? await Task.sleep(for: .milliseconds(350))
+					guard !Task.isCancelled else { return }
+				}
+				let key = self.listKey
+				let playlistId = self.playlistId
 				let paginator = Paginator<MediaRow> { page, limit in
-					try await server.fetchPaginated(path: "/api/v1/library/tracks", page: page, limit: limit)
+					try await server.fetchPaginated(
+						path: "/api/v1/library/tracks",
+						page: page,
+						limit: limit,
+						extraQueryItems: Library.tracks(query: key.search, sort: key.sort, notInPlaylist: playlistId).queries
+					)
 				}
 				self.paginator = paginator
 				await paginator.reset()
 			}
+			.searchable(text: self.$searchText, prompt: String(localized: "search-tracks"))
 			.navigationTitle(String(localized: "add-tracks"))
+			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
 					Button {
@@ -57,56 +95,52 @@ struct AddTracksToPlaylistSheet: View {
 					}
 					.tint(Color.primary)
 				}
+
+				ToolbarItem(placement: .primaryAction) {
+					LibrarySortMenu(sort: self.$sort)
+				}
 			}
 			.toast(self.toast)
 		}
 		.sheetBackground()
+		.onDisappear {
+			if self.didAdd { self.onAdded() }
+		}
 	}
 
-	@ViewBuilder
 	private func row(_ track: MediaRow) -> some View {
-		let alreadyIn = self.existingMediaIds.contains(track.id) || self.addedIds.contains(track.id)
-
-		Button {
+		TrackRow(coverURL: track.listCoverURL, title: track.title, subtitle: track.artistName, duration: track.duration, onTap: {
 			self.add(track)
-		} label: {
-			HStack {
-				VStack(alignment: .leading, spacing: 2) {
-					Text(track.title)
-						.font(DTFont.serif(18))
-						.foregroundStyle(DTColor.textPrimary)
-					Text(track.artistName)
-						.font(DTFont.serif(15))
-						.foregroundStyle(DTColor.textPrimary.opacity(0.5))
-				}
-
-				Spacer()
-
-				if self.addingId == track.id {
-					ProgressView()
-						.tint(DTColor.textPrimary)
-				} else if alreadyIn {
-					Image(systemName: "checkmark.circle.fill")
-						.foregroundStyle(DTColor.statusSuccess)
-				} else {
-					Image(systemName: "plus.circle")
-						.foregroundStyle(DTColor.textPrimary.opacity(0.7))
-				}
+		}) {
+			if self.addingIds.contains(track.id) {
+				ProgressView()
+					.tint(DTColor.textPrimary)
+					.frame(width: 24)
+			} else {
+				Image(systemName: "plus.circle")
+					.font(DTFont.system(20))
+					.foregroundStyle(DTColor.textPrimary)
+					.frame(width: 24)
+					.accessibilityHidden(true)
 			}
 		}
-		.disabled(alreadyIn || self.addingId != nil || NetworkMonitor.shared.isOffline)
+		.accessibilityHint(String(localized: "add"))
+		.disabled(self.addingIds.contains(track.id) || NetworkMonitor.shared.isOffline)
 	}
 
 	private func add(_ track: MediaRow) {
-		guard let server, self.addingId == nil, !self.existingMediaIds.contains(track.id), !self.addedIds.contains(track.id) else { return }
-		self.addingId = track.id
+		guard let server, self.addingIds.insert(track.id).inserted else { return }
 
 		Task {
-			defer { self.addingId = nil }
+			defer { self.addingIds.remove(track.id) }
 			do {
-				_ = try await server.send(Playlist.addTracks(pid: self.playlistId, mediaIds: [track.id])) as [PlaylistEntryRow]
-				self.addedIds.insert(track.id)
-				self.onAdded()
+				_ = try await server.sendRaw(Playlist.addTracks(pid: self.playlistId, mediaIds: [track.id]))
+				self.didAdd = true
+				withAnimation(DTMotion.toolbar) {
+					self.paginator?.remove(where: { $0.id == track.id })
+				}
+				// the last loaded rows are gone: nothing left on screen would ask for the next page
+				if let paginator, paginator.items.count < 12 { await paginator.loadMore() }
 			} catch {
 				self.toast.failure(error)
 			}

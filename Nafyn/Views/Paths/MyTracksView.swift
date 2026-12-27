@@ -12,6 +12,7 @@ struct MyTracksView: View {
 	@State private var selection = BulkSelection()
 	@State private var isConfirmingBulkDelete = false
 	@State private var isConfirmingBulkDeleteDownloads = false
+	@State private var isStarting = false
 	@State private var searchText = ""
 	@State private var sort: LibrarySort = .added
 
@@ -36,15 +37,21 @@ struct MyTracksView: View {
 		Group {
 			if let paginator {
 				List {
+					// what acts on the whole list makes room while its rows are being ticked
+					if !self.selection.isActive, !self.mergedTracks.isEmpty {
+						self.playButtons
+							// in line with the rows' covers, clear of the list and of the toolbar
+							.listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 14, trailing: 16))
+							.listRowSeparator(.hidden)
+							.listRowBackground(Color.clear)
+					}
+
 					ForEach(self.mergedTracks) { track in
 						self.row(track)
 							.onAppear { paginator.loadNextPageIfNeeded(currentItem: track) }
 					}
 
-					if paginator.isLoadingPage {
-						SkeletonTrackRows(count: self.mergedTracks.isEmpty ? 8 : 2)
-							.listRowSeparator(.hidden)
-					}
+					PaginatorTailRows(paginator: paginator)
 
 					if self.mergedTracks.isEmpty, self.isSearching, !paginator.isLoadingPage, paginator.error == nil {
 						Text("no-results")
@@ -54,24 +61,6 @@ struct MyTracksView: View {
 							.padding(.top, 40)
 							.listRowSeparator(.hidden)
 							.listRowBackground(Color.clear)
-					}
-
-					if let error = paginator.error, self.mergedTracks.isEmpty {
-						VStack(spacing: 12) {
-							Text(error.localizedDescription)
-								.font(DTFont.system(16))
-								.foregroundStyle(DTColor.textPrimary.opacity(0.7))
-								.multilineTextAlignment(.center)
-
-							Button(String(localized: "retry")) {
-								Task { await paginator.reset() }
-							}
-							.buttonStyle(.hollow())
-						}
-						.frame(maxWidth: .infinity)
-						.padding()
-						.listRowSeparator(.hidden)
-						.listRowBackground(Color.clear)
 					}
 				}
 				.listStyle(.insetGrouped)
@@ -127,7 +116,7 @@ struct MyTracksView: View {
 		}
 		.navigationTitle(String(localized: "tracks"))
 		.bulkSelectionSubtitle(self.selection)
-		.bulkSelectionToolbar(self.selection, allIds: self.mergedTracks.map(\.id)) {
+		.bulkSelectionToolbar(self.selection, allIds: self.mergedTracks.map(\.id), hasMore: self.paginator?.hasMore ?? false, loadAll: { try await self.paginator?.loadAll() }, toast: self.toast) {
 			self.bulkActions
 		}
 		.toast(self.toast)
@@ -156,6 +145,49 @@ struct MyTracksView: View {
 			Button(String(localized: "delete"), role: .destructive) {
 				self.delete(track)
 			}
+		}
+	}
+
+	/// A queue travels whole in every Nafyn Unity update, so it stops at this many songs (the web app's limit too).
+	private static let longestQueue = 1000
+
+	private var playButtons: some View {
+		HStack {
+			Button {
+				self.playAll(shuffle: false)
+			} label: {
+				Label(String(localized: "play"), systemImage: "play.fill")
+					.frame(maxWidth: .infinity)
+			}
+			.buttonStyle(.filled())
+
+			Button {
+				self.playAll(shuffle: true)
+			} label: {
+				Label(String(localized: "shuffle"), systemImage: "shuffle")
+					.frame(maxWidth: .infinity)
+			}
+			.buttonStyle(.hollow())
+		}
+		.disabled(self.isStarting)
+	}
+
+	/// The whole list as searched and sorted, not only what was scrolled to.
+	private func playAll(shuffle: Bool) {
+		guard !self.isStarting else { return }
+		self.isStarting = true
+		Task {
+			defer { self.isStarting = false }
+			do {
+				try await self.paginator?.loadAll()
+			} catch {
+				// what did load (or is downloaded) plays all the same
+				if !NetworkMonitor.shared.isOffline { self.toast.failure(error) }
+			}
+			let all = self.mergedTracks
+			let queue = Array((shuffle ? all.shuffled() : all).prefix(Self.longestQueue))
+			guard let first = queue.first else { return }
+			PlaybackSource.play(first, queue: queue, shuffled: shuffle)
 		}
 	}
 

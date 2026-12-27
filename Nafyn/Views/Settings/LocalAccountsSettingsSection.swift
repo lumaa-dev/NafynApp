@@ -1,5 +1,6 @@
 // Made by Lumaa
 
+import AuthenticationServices
 import SwiftUI
 import SwiftData
 import Safyn
@@ -102,142 +103,87 @@ struct LocalAccountsSettingsSection: View {
 private struct AddLocalAccountSheet: View {
 	@Environment(\.dismiss) private var dismiss
 	@Environment(\.modelContext) private var modelContext: ModelContext
-	@Query private var auths: [AuthInfo]
+	@Environment(\.webAuthenticationSession) private var browser: WebAuthenticationSession
 
-	@State private var serverURL = ""
-	@State private var username = ""
-	@State private var password = ""
+	@State private var signIn = SignIn()
+	@State private var isForgotPasswordPresented = false
 	@State private var isSaving = false
 	@State private var errorMessage: String? = nil
 
-	private var canSubmit: Bool {
-		!self.serverURL.isEmpty && !self.username.isEmpty && !self.password.isEmpty && !self.isSaving
-	}
-
 	var body: some View {
-		NavigationStack {
-			Form {
+		AccountSheet(title: String(localized: "add-account"), isBusy: self.isSaving, canSubmit: !self.signIn.serverURL.isEmpty && self.signIn.canSubmit, submit: { self.add { try await self.signIn.signIn() } }) {
+			Section {
+				TextField(String(localized: "server.url"), text: self.$signIn.serverURL)
+					.textContentType(.URL)
+					.keyboardType(.URL)
+					.textInputAutocapitalization(.never)
+					.autocorrectionDisabled()
+
+				TextField(String(localized: "username"), text: self.$signIn.username)
+					.textContentType(.username)
+					.keyboardType(.asciiCapable)
+					.textInputAutocapitalization(.never)
+					.autocorrectionDisabled()
+
+				SecureField(String(localized: "password"), text: self.$signIn.password)
+					.textContentType(.password)
+			}
+
+			if self.signIn.needsCode {
 				Section {
-					TextField(String(localized: "server.url"), text: self.$serverURL)
-						.textContentType(.URL)
-#if !os(macOS)
-						.keyboardType(.URL)
-						.textInputAutocapitalization(.never)
-#endif
-						.autocorrectionDisabled()
-
-					TextField(String(localized: "username"), text: self.$username)
-						.textContentType(.username)
-#if !os(macOS)
-						.keyboardType(.asciiCapable)
-						.textInputAutocapitalization(.never)
-#endif
-						.autocorrectionDisabled()
-
-					SecureField(String(localized: "password"), text: self.$password)
-						.textContentType(.password)
-				}
-				.sheetRows()
-
-				if let errorMessage {
-					Section {
-						Text(errorMessage)
-							.foregroundStyle(DTColor.dangerText)
-					}
-					.sheetRows()
+					TwoFactorCodeField(code: self.$signIn.code)
+				} footer: {
+					Text("two-factor-code-hint")
 				}
 			}
-			.scrollContentBackground(.hidden)
-			.background(DTColor.background.ignoresSafeArea())
-			.navigationTitle(String(localized: "add-account"))
-			.navigationBarTitleDisplayMode(.inline)
-			.toolbar {
-				ToolbarItem(placement: .cancellationAction) {
+
+			if let errorMessage {
+				Section {
+					Text(errorMessage)
+						.foregroundStyle(DTColor.dangerText)
+				}
+			}
+
+			Section {
+				if self.signIn.canUsePasskey {
 					Button {
-						self.dismiss()
+						self.add { try await self.signIn.signIn(browser: self.browser) }
 					} label: {
-						Label(String(localized: "cancel"), systemImage: "xmark")
-							.labelStyle(.iconOnly)
+						Label(String(localized: "login-passkey"), systemImage: "person.badge.key")
 					}
-					.tint(Color.primary)
 				}
 
-				ToolbarItem(placement: .confirmationAction) {
-					Button {
-						self.addAccount()
-					} label: {
-						if self.isSaving {
-							ProgressView()
-								.tint(DTColor.textPrimary)
-						} else {
-							Label(String(localized: "save"), systemImage: "checkmark")
-								.labelStyle(.iconOnly)
-						}
-					}
-					.disabled(!self.canSubmit)
-					.tint(Color.accentColor)
+				Button {
+					self.isForgotPasswordPresented = true
+				} label: {
+					Label(String(localized: "forgot-password"), systemImage: "questionmark.circle")
 				}
+			}
+			.tint(Color.primary)
+			.disabled(self.signIn.serverURL.isEmpty || self.isSaving)
+		}
+		.sheet(isPresented: self.$isForgotPasswordPresented) {
+			ForgotPasswordSheet(signIn: self.signIn) { account in
+				self.add { account }
 			}
 		}
-		.sheetBackground()
 	}
 
-	private func addAccount() {
+	/// `nil` from `account` means there is nothing to save yet (a two-factor code is asked for, the browser was closed).
+	private func add(_ account: @escaping () async throws -> SignIn.Account?) {
 		Task {
+			withAnimation {
+				self.isSaving = true
+				self.errorMessage = nil
+			}
+			defer { withAnimation { self.isSaving = false } }
 			do {
-				withAnimation {
-					self.isSaving = true
-					self.errorMessage = nil
-				}
-
-				let normalizedServerURL = try self.normalizedServerURL()
-				let instance = try await NafynInstance.connect(appName: "Nafyn on \(DeviceManager.shared.deviceName)", to: normalizedServerURL)
-				let server = NafynServer(instance: instance)
-				let response: AuthResponse = try await server.send(Auth.login(username: self.username, password: self.password))
-
-				for auth in self.auths {
-					auth.defaultAuth = false
-				}
-
-				if let existingAuth = self.auths.first(where: { $0.server == normalizedServerURL.absoluteString && $0.username == self.username }) {
-					existingAuth.password = self.password
-					existingAuth.token = response.token
-					existingAuth.tokenExpire = Date.now.addingTimeInterval(60 * 60 * 24 * 7)
-					existingAuth.defaultAuth = true
-				} else {
-					let auth = AuthInfo(
-						server: normalizedServerURL.absoluteString,
-						username: self.username,
-						password: self.password,
-						token: response.token,
-						tokenExpire: Date.now.addingTimeInterval(60 * 60 * 24 * 7),
-						defaultAuth: true
-					)
-					self.modelContext.insert(auth)
-				}
-
-				try self.modelContext.save()
+				guard let account = try await account() else { return }
+				try AuthInfo.save(account, in: self.modelContext)
 				self.dismiss()
 			} catch {
-				withAnimation {
-					self.errorMessage = error.localizedDescription
-					self.isSaving = false
-				}
+				withAnimation { self.errorMessage = error.localizedDescription }
 			}
 		}
-	}
-
-
-	private func normalizedServerURL() throws -> URL {
-		var urlString = self.serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
-		if !urlString.starts(with: "http://") && !urlString.starts(with: "https://") {
-			urlString = "https://\(urlString)"
-		}
-		while urlString.hasSuffix("/") {
-			urlString.removeLast()
-		}
-
-		guard let url = URL(string: urlString) else { throw NafynError.invalidURL }
-		return url
 	}
 }

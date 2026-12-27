@@ -55,9 +55,7 @@ struct CoverImage: View {
 					self.served(url)
 				} else {
 					AsyncImage(url: url) { image in
-						image
-							.resizable()
-							.aspectRatio(1.0, contentMode: .fill)
+						self.filling(image)
 					} placeholder: {
 						self.placeholder
 					}
@@ -67,6 +65,19 @@ struct CoverImage: View {
 			}
 		}
 		.modifier(CornerClip(radius: self.cornerRadius))
+	}
+
+	/// The picture filling the frame it is given, whatever either's shape: cropped, never stretched (a playlist's image
+	/// or a featured track's banner is rarely square). An overlay, so the picture's own size never decides the layout.
+	private func filling(_ image: Image) -> some View {
+		Color.clear
+			.overlay {
+				image
+					.resizable()
+					.scaledToFill()
+			}
+			.clipped()
+			.contentShape(Rectangle())
 	}
 
 	@ViewBuilder
@@ -81,9 +92,7 @@ struct CoverImage: View {
 
 		Group {
 			if let image {
-				Image(uiImage: image)
-					.resizable()
-					.aspectRatio(1.0, contentMode: .fill)
+				self.filling(Image(uiImage: image))
 			} else {
 				self.placeholder
 			}

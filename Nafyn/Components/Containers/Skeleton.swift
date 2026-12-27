@@ -151,9 +151,9 @@ struct SkeletonDetailScreen: View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: 16) {
 				Color.clear
-					.aspectRatio(1, contentMode: .fit)
+					.aspectRatio(animatedCoverRatio, contentMode: .fit)
 					.frame(maxWidth: .infinity)
-					.frame(maxHeight: 520)
+					.frame(maxHeight: 560)
 					.overlay { SkeletonBlock(cornerRadius: 0) }
 					.overlay(alignment: .bottomLeading) {
 						VStack(alignment: .leading, spacing: 2) {

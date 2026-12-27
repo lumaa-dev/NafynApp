@@ -91,18 +91,10 @@ private struct ChangeAlbumLibraryStep: View {
 					.onAppear { paginator.loadNextPageIfNeeded(currentItem: album) }
 				}
 
-				if paginator.isLoadingPage {
-					SkeletonTrackRows(count: paginator.items.isEmpty ? 6 : 2)
-						.listRowSeparator(.hidden)
-						.sheetRows()
-				} else if let error = paginator.error, paginator.items.isEmpty {
-					Text(error.localizedDescription)
-						.font(DTFont.system(16))
-						.foregroundStyle(DTColor.textPrimary.opacity(0.7))
-						.frame(maxWidth: .infinity)
-						.listRowSeparator(.hidden)
-						.listRowBackground(Color.clear)
-				} else if paginator.items.isEmpty {
+				PaginatorTailRows(paginator: paginator)
+					.sheetRows()
+
+				if paginator.items.isEmpty, !paginator.hasMore {
 					Text("no-results")
 						.font(DTFont.system(18))
 						.foregroundStyle(DTColor.textPrimary.opacity(0.5))

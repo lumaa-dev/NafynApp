@@ -21,17 +21,22 @@ struct AddToPlaylistSheet: View {
 		NavigationStack {
 			Group {
 				if let paginator {
-					List(paginator.items) { playlist in
-						Button {
-							self.toggle(playlist.id)
-						} label: {
-							self.row(playlist)
+					List {
+						ForEach(paginator.items) { playlist in
+							Button {
+								self.toggle(playlist.id)
+							} label: {
+								self.row(playlist)
+							}
+							.tint(Color.primary)
+							.disabled(self.isAdding)
+							.accessibilityAddTraits(self.selected.contains(playlist.id) ? .isSelected : [])
+							.onAppear { paginator.loadNextPageIfNeeded(currentItem: playlist) }
+							.sheetRows()
 						}
-						.tint(Color.primary)
-						.disabled(self.isAdding)
-						.accessibilityAddTraits(self.selected.contains(playlist.id) ? .isSelected : [])
-						.onAppear { paginator.loadNextPageIfNeeded(currentItem: playlist) }
-						.sheetRows()
+
+						PaginatorTailRows(paginator: paginator)
+							.sheetRows()
 					}
 					.listStyle(.insetGrouped)
 					.scrollEdgeEffectStyle(.soft, for: .all)

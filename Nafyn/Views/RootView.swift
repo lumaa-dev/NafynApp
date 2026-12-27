@@ -30,6 +30,11 @@ struct RootView: View {
 	}
 
 	@State private var onboarding: OnboardingView.OnboardingSteps = .welcome
+
+	/// The saved account whose sign-in ran out and can't be renewed without the person (a passkey, two-factor codes, a
+	/// password changed elsewhere): the login form opens on it instead of the welcome screen.
+	@State private var signingInAgain: AuthInfo? = nil
+
 	@Namespace private var playerZoomNamespace
 
 	/// Scope of the card-cover → detail screen zoom (see ``CardZoom``).
@@ -56,6 +61,8 @@ struct RootView: View {
 					.tint(DTColor.textPrimary)
 			} else if self.server != nil || self.showOfflineLibrary {
 				self.tabs
+				// under the environment below: the sheet talks to the server
+				.passwordRequestSheet(isActive: !self.isPlayerExpanded)
 				.environment(\.server, self.server)
 				.environment(\.zoomNamespace, self.cardZoomNamespace)
 				.environment(\.openURL, .nafynWebSheet)
@@ -72,7 +79,8 @@ struct RootView: View {
 					PlayerEngine.shared.isExpanded = newValue
 				}
 			} else {
-				OnboardingView(onboarding: $onboarding)
+				OnboardingView(onboarding: $onboarding, account: self.signingInAgain, useAnother: self.useAnotherAccount)
+					.id(self.signingInAgain?.id)
 			}
 		}
 		// rebuilt on a theme or font change, so bars and every cached font are drawn again
@@ -105,7 +113,9 @@ struct RootView: View {
 					UnityEngine.shared.appDidBecomeActive()
 					// notifications may have been read on another device meanwhile
 					Task { await NotificationInbox.shared.refresh() }
+					if let server = self.server { PasswordRequestMonitor.shared.start(server: server) }
 				case .background:
+					PasswordRequestMonitor.shared.stop()
 					PlayerEngine.shared.persistNow()
 					UnityEngine.shared.appDidEnterBackground()
 				default:
@@ -211,6 +221,20 @@ struct RootView: View {
 		try await AppSession.connect(auth: auth, context: self.modelContext)
 	}
 
+	/// Leaves the account that has to be signed in to again for the next saved one, or for a new sign-in.
+	private func useAnotherAccount() {
+		let expired = self.signingInAgain
+		self.signingInAgain = nil
+		guard let next = self.auth.first(where: { $0.id != expired?.id }) else {
+			withAnimation { self.onboarding = .server }
+			return
+		}
+		expired?.defaultAuth = false
+		// `defaultAuthId` changes, which signs in to it
+		next.defaultAuth = true
+		try? self.modelContext.save()
+	}
+
 	private func attemptLogin() async {
 		defer { self.isLoading = false }
 		self.isLoading = true
@@ -221,12 +245,23 @@ struct RootView: View {
 		var activatedId: String? = nil
 		let sort: [AuthInfo] = auth.sorted(by: { return $0.defaultAuth && !$1.defaultAuth })
 
+		self.signingInAgain = nil
 		for a in sort {
 			guard s == nil else { continue }
 
-			if let serv: NafynServer = try? await self.tryLogin(auth: a) {
-				s = serv
-				activatedId = a.id
+			do {
+				if let serv: NafynServer = try await self.tryLogin(auth: a) {
+					s = serv
+					activatedId = a.id
+				}
+			} catch is AppSession.SignInRequired {
+				// said, rather than ending up in another account without a word
+				guard a.defaultAuth || sort.count == 1 else { continue }
+				self.signingInAgain = a
+				self.onboarding = .login
+				break
+			} catch {
+				continue
 			}
 		}
 

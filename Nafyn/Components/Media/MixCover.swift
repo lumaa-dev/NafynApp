@@ -8,11 +8,12 @@ struct MixCover: View {
 	let covers: [String]
 	var size: UInt16 = 500
 	var cornerRadius: CGFloat = 10
+	/// Fills whatever frame it is given (the tall cover of a detail screen) instead of being a square.
+	var fillsFrame = false
 
 	var body: some View {
 		let urls = self.covers.prefix(4).map { $0.contains("/art/") ? $0.coverArtURL(size: self.size / 2) : URL(string: $0) }
-		Color.clear
-			.aspectRatio(1.0, contentMode: .fit)
+		self.shape
 			.overlay {
 				if urls.count >= 4 {
 					Grid(horizontalSpacing: 0, verticalSpacing: 0) {
@@ -31,5 +32,14 @@ struct MixCover: View {
 			}
 			.clipShape(RoundedRectangle(cornerRadius: self.cornerRadius))
 			.accessibilityHidden(true)
+	}
+
+	@ViewBuilder
+	private var shape: some View {
+		if self.fillsFrame {
+			Color.clear
+		} else {
+			Color.clear.aspectRatio(1.0, contentMode: .fit)
+		}
 	}
 }

@@ -238,7 +238,7 @@ private struct LibraryAlbumDetailContent: View {
 			if let releaseDate = self.response.album.row.releaseDateValue {
 				Text(releaseDate.formatted(date: .abbreviated, time: .omitted))
 			}
-			Text("\(self.response.album.row.trackCount) " + String(localized: "tracks"))
+			Text(TotalDuration.summary(tracks: self.tracks.count, seconds: self.tracks.reduce(0) { $0 + $1.duration }))
 		}
 		.font(DTFont.system(16))
 		.foregroundStyle(palette.secondary)

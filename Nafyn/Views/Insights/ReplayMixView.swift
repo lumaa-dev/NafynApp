@@ -52,7 +52,7 @@ private struct ReplayMixContent: View {
 							coverURL: entry.media?.highResCoverURL ?? entry.cover.flatMap(URL.init(string:)),
 							index: String(entry.position + 1),
 							title: entry.media?.title ?? entry.title ?? entry.trackId,
-							subtitle: entry.media?.artistName ?? entry.subtitle,
+							subtitle: [entry.media?.artistName ?? entry.subtitle, InsightsFormat.minutes(entry.minutes)].compactMap { $0 }.joined(separator: " · "),
 							duration: entry.media?.duration ?? 0,
 							fileSize: entry.media?.fileSize,
 							dimmed: !entry.available
