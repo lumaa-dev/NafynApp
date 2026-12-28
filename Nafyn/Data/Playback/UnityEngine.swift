@@ -85,7 +85,7 @@ final class UnityEngine {
 	/// were already in flight when the command was sent.
 	private static let optimisticWindow: TimeInterval = 1.5
 	/// The server drops non-`state` messages above 64 KB; `play` carries a queue, so stay below that.
-	private static let maxPlayPayloadBytes = 48_000
+	private nonisolated static let maxPlayPayloadBytes = 48_000
 	/// Close codes after which retrying cannot succeed (bad/revoked token, Unity off, account gone).
 	private static let refusedCloseCodes: Set<Int> = [4000, 4001, 4002, 4003, 4004]
 
@@ -326,7 +326,7 @@ final class UnityEngine {
 	func playOnMaster(_ track: MediaRow, queue: [MediaRow]?, recordContext: RecordContext?, shuffled: Bool = false) {
 		Task.detached(priority: .userInitiated) { [weak self] in
 			guard let payload = Self.playPayload(track: track, queue: queue, recordContext: recordContext, shuffled: shuffled) else { return }
-			await MainActor.run {
+			await MainActor.run { [weak self] in
 				guard let self, let socket = self.socket else { return }
 				socket.send(.custom(action: "playTrack", payload: payload))
 				socket.send(.custom(action: "play", payload: payload))
@@ -336,7 +336,7 @@ final class UnityEngine {
 
 	/// `[track, queue?, context?, { shuffled }?]`, with the queue cut down to a window around `track` that fits the server's
 	/// message size cap.
-	private static func playPayload(track: MediaRow, queue: [MediaRow]?, recordContext: RecordContext?, shuffled: Bool) -> [JSONValue]? {
+	private nonisolated static func playPayload(track: MediaRow, queue: [MediaRow]?, recordContext: RecordContext?, shuffled: Bool) -> [JSONValue]? {
 		guard let trackJSON = Self.json(of: track) else { return nil }
 		var payload: [JSONValue] = [trackJSON.value]
 
@@ -381,7 +381,7 @@ final class UnityEngine {
 		return payload
 	}
 
-	private static func json(of track: MediaRow) -> (value: JSONValue, bytes: Int)? {
+	private nonisolated static func json(of track: MediaRow) -> (value: JSONValue, bytes: Int)? {
 		guard let data = try? JSONEncoder().encode(track),
 		      let value = try? JSONDecoder().decode(JSONValue.self, from: data)
 		else { return nil }

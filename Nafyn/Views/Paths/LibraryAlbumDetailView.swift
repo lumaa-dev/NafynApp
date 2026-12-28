@@ -226,9 +226,9 @@ private struct LibraryAlbumDetailContent: View {
 	private func trackRow(_ track: MediaRow) -> some View {
 		TrackRow(title: track.title, duration: track.duration, fileSize: track.fileSize, verticalPadding: 12, onTap: { self.play(track) })
 		.contextMenu {
-			TrackMenuItems(track: track) {
+			TrackMenuItems(track: track, onDelete: {
 				self.pendingDelete = track
-			}
+			})
 		}
 	}
 

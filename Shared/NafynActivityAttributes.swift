@@ -8,7 +8,7 @@ import ActivityKit
 /// The type name is part of the contract: the server names it (`attributes-type`) in its push-to-start
 /// payload, so renaming either type here silently breaks the activity. The server encodes `ContentState`
 /// as plain camelCase JSON with explicit nulls, which the default `Codable` synthesis below matches.
-struct NafynRequestActivityAttributes: ActivityAttributes {
+nonisolated struct NafynRequestActivityAttributes: ActivityAttributes {
 	static let ginkgo: Self = .init(requestId: "ABC", type: "album", title: "Gingko", artistName: "Panchiko")
 	static let cmiygl: Self = .init(requestId: "ABC", type: "album", title: "CALL ME IF YOU GET LOST: The Estate Sale", artistName: "Tyler, The Creator")
 
@@ -63,7 +63,7 @@ struct NafynRequestActivityAttributes: ActivityAttributes {
 }
 
 /// Live Activity counting down to an unreleased album/track, started by the server 3 hours before the release.
-struct NafynReleaseCountdownAttributes: ActivityAttributes {
+nonisolated struct NafynReleaseCountdownAttributes: ActivityAttributes {
 	static let gingko: Self = .init(subscriptionId: "ABC", musicbrainzId: "DEF", type: "album", title: "Gingko", artistName: "Panchiko")
 	static let cmiygl: Self = .init(subscriptionId: "ABC", musicbrainzId: "DEF", type: "album", title: "CALL ME IF YOU GET LOST: The Estate Sale", artistName: "Tyler, The Creator")
 

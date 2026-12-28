@@ -6,7 +6,7 @@ import Safyn
 /// What the player had when the app closed: the queue, the song in it and how far in it was. Kept in a file (a
 /// queue of a whole library can be large for `UserDefaults`) and read back at launch, paused.
 enum PlaybackStateStore {
-	struct Snapshot: Codable {
+	nonisolated struct Snapshot: Codable {
 		var queue: [MediaRow]
 		var currentIndex: Int
 		var currentTime: TimeInterval

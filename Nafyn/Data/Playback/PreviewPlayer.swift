@@ -52,7 +52,7 @@ final class PreviewPlayer {
 		self.loadingId = tid
 
 		self.statusObservation = item.observe(\.status) { [weak self] item, _ in
-			Task { @MainActor in
+			Task { @MainActor [weak self] in
 				guard let self, self.loadingId == tid else { return }
 				switch item.status {
 					case .readyToPlay:
@@ -69,10 +69,10 @@ final class PreviewPlayer {
 		}
 		self.observers = [
 			NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
-				Task { @MainActor in self?.stop() }
+				Task { @MainActor [weak self] in self?.stop() }
 			},
 			NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
-				Task { @MainActor in self?.stop() }
+				Task { @MainActor [weak self] in self?.stop() }
 			}
 		]
 		player.play()

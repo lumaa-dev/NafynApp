@@ -79,9 +79,9 @@ private struct LibraryTrackDetailContent: View {
 
 				Divider()
 
-				TrackMenuItems(track: self.track, showsViewTrack: false) {
+				TrackMenuItems(track: self.track, showsViewTrack: false, onDelete: {
 					self.showDeleteConfirm = true
-				}
+				})
 			}
 		}
 		// attached to the toolbar's host view: triggered from the toolbar menu

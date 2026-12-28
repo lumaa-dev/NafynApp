@@ -142,12 +142,14 @@ final class DownloadManager {
 		self.pendingBatches.append(batch)
 
 		let request = BGContinuedProcessingTaskRequest(identifier: Self.taskIdentifier, title: title, subtitle: subtitle)
-		do {
-			try BGTaskScheduler.shared.submit(request)
-		} catch {
-			self.lastError = error.localizedDescription
-			self.downloadingTrackIds.subtract(newTracks.map(\.id))
-			self.pendingBatches.removeAll(where: { $0.id == batch.id })
+		Task { @MainActor in
+			do {
+				try await BGTaskScheduler.shared.submitTaskRequest(request)
+			} catch {
+				self.lastError = error.localizedDescription
+				self.downloadingTrackIds.subtract(newTracks.map(\.id))
+				self.pendingBatches.removeAll(where: { $0.id == batch.id })
+			}
 		}
 	}
 

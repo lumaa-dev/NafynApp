@@ -221,7 +221,7 @@ final class PlayerEngine: NSObject {
 	/// dropping" on every play/pause/resume.
 	private var isAudioSessionActive = false
 
-	private static let logger = Logger(subsystem: "fr.lumaa.Nafyn", category: "Playback")
+	private nonisolated static let logger = Logger(subsystem: "fr.lumaa.Nafyn", category: "Playback")
 
 	/// Type-erased storage for `MediaSession<PlayerEngine>` (iOS 27+ only) — the concrete generic type
 	/// can't be named in a stored property that must also compile on older OS versions, since
@@ -285,14 +285,14 @@ final class PlayerEngine: NSObject {
 				audioSession.activate { success, error in
 					guard !success else { return }
 					Self.logger.error("Activating the audio session failed: \(error?.localizedDescription ?? "no error", privacy: .public)")
-					Task { @MainActor in self?.isAudioSessionActive = false }
+					Task { @MainActor [weak self] in self?.isAudioSessionActive = false }
 				}
 			} else {
 				do {
 					try audioSession.setActive(true)
 				} catch {
 					Self.logger.error("Activating the audio session failed: \(error.localizedDescription, privacy: .public)")
-					await MainActor.run { self?.isAudioSessionActive = false }
+					await MainActor.run { [weak self] in self?.isAudioSessionActive = false }
 				}
 			}
 		}

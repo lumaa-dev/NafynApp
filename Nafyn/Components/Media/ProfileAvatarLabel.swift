@@ -46,11 +46,11 @@ struct ProfileAvatarLabel: View {
 		}
 	}
 
-	private static let side: CGFloat = 32
+	private nonisolated static let side: CGFloat = 32
 	private static let cache = NSCache<NSURL, UIImage>()
 
 	/// `image` cropped to the centered square, scaled to `side` points and clipped to a circle.
-	private static func circle(from image: UIImage, side: CGFloat, scale: CGFloat) -> UIImage {
+	private nonisolated static func circle(from image: UIImage, side: CGFloat, scale: CGFloat) -> UIImage {
 		let format = UIGraphicsImageRendererFormat()
 		format.scale = scale
 		format.opaque = false

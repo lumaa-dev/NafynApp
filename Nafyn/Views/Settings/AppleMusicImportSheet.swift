@@ -845,7 +845,7 @@ struct AppleMusicImportSheet: View {
 			while let (index, output) = await group.next() {
 				results[index] = output
 				done += 1
-				await onProgress(done)
+				onProgress(done)
 				enqueue()
 			}
 		}

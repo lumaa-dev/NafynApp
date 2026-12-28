@@ -74,12 +74,12 @@ struct MiniPlayerBar: View {
 				PlayerEngine.shared.isExpanded = true
 			}
 			// the same menu as a track row in the library, minus Play and Shuffle (it is playing already)
-			.libraryItemMenu(item: .track(id: track.id), play: nil, share: ExternalShareItem(title: track.title, artist: track.artistName)) {
+			.libraryItemMenu(item: .track(id: track.id), play: nil, share: ExternalShareItem(title: track.title, artist: track.artistName), onRemoved: {
 				// mirroring another device: it still has the track queued, so move it along
 				if PlaybackSource.isRemote, PlaybackSource.track?.id == track.id {
 					PlaybackSource.next()
 				}
-			}
+			})
 			.padding(.horizontal)
 		}
 	}

@@ -159,7 +159,7 @@ struct DiscogsImportSheet: View {
 
 	// MARK: - Reading the collection
 
-	private struct CollectionPage: Decodable {
+	private nonisolated struct CollectionPage: Decodable {
 		struct Pagination: Decodable { let pages: Int? }
 		struct Release: Decodable {
 			struct Info: Decodable {

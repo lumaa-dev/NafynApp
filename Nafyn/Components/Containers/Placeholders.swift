@@ -33,7 +33,7 @@ extension AlbumDetail {
 	static let placeholder = AlbumDetail(
 		id: Placeholder.id, releaseId: Placeholder.id, title: Placeholder.title, artist: .name(Placeholder.artist), type: .album,
 		coverArt: nil, releaseDate: nil, releaseDatePrecision: nil, released: true, subscribed: false, requested: false, inLibrary: false,
-		description: nil, label: nil, discs: [DiscInfo(number: 1, title: nil)], tracks: (0..<10).map(Placeholder.trackInfo),
+		description: nil, label: nil, discs: [DiscInfo(number: 1, title: nil)], tracks: (0..<10).map { Placeholder.trackInfo($0) },
 		imageColors: [], textColor: "#FFFFFF"
 	)
 }
@@ -61,7 +61,7 @@ extension LibraryAlbumResponse {
 			imageColors: [],
 			textColor: "#FFFFFF"
 		),
-		tracks: (0..<10).map(Placeholder.mediaRow)
+		tracks: (0..<10).map { Placeholder.mediaRow($0) }
 	)
 }
 

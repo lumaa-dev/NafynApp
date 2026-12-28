@@ -56,17 +56,6 @@
         }
       }
     },
-    "Next Track": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Titre suivant"
-          }
-        }
-      }
-    },
     "Next track on ${applicationName}": {
       "extractionState": "manual",
       "localizations": {
@@ -89,17 +78,6 @@
         }
       }
     },
-    "Pause": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pause"
-          }
-        }
-      }
-    },
     "Pause ${applicationName}": {
       "extractionState": "manual",
       "localizations": {
@@ -118,17 +96,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mets la musique en pause sur ${applicationName}"
-          }
-        }
-      }
-    },
-    "Play": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lire"
           }
         }
       }
@@ -162,39 +129,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lance ${item} avec ${applicationName}"
-          }
-        }
-      }
-    },
-    "Play Album": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lire l'album"
-          }
-        }
-      }
-    },
-    "Play Playlist": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lire la playlist"
-          }
-        }
-      }
-    },
-    "Play Song": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lire le titre"
           }
         }
       }
@@ -272,17 +206,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lance la chanson ${song} sur ${applicationName}"
-          }
-        }
-      }
-    },
-    "Previous Track": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Titre précédent"
           }
         }
       }
@@ -375,17 +298,6 @@
         }
       }
     },
-    "Resume": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reprendre"
-          }
-        }
-      }
-    },
     "Resume ${applicationName}": {
       "extractionState": "manual",
       "localizations": {
@@ -404,17 +316,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reprends la musique sur ${applicationName}"
-          }
-        }
-      }
-    },
-    "Shuffle My Library": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ma bibliothèque en aléatoire"
           }
         }
       }
