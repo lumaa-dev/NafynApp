@@ -33,7 +33,7 @@ extension EnvironmentValues {
 	@Entry var coverViewport: CGSize = .zero
 
 	/// Tallest the cover may get, as set by ``CoverScrollView`` from its own height: in a pane too short for a
-	/// square cover (an iPhone held sideways, half of a half-folded Duo) the cover is cropped to fit instead
+	/// square cover as wide as it is (an iPhone held sideways, half of a half-folded Duo) the cover is smaller, instead
 	/// of pushing the title below the fold. Never reached in a phone's portrait column.
 	var coverMaxHeight: CGFloat? {
 		get { self[CoverMaxHeightKey.self] }
@@ -136,18 +136,14 @@ struct CoverScrollView<Content: View>: View {
 /// up beneath the toolbar, with the title block (`details`: album/track name and artist) under it. Pulled past its
 /// top, the header stays pinned to the top of the screen instead of stretching.
 ///
-/// Every cover - album, track, playlist or mix, still or animated - is 3:4 (``animatedCoverRatio``), cropped to fill it,
-/// from the very top of the screen, status bar included, and fades into the screen's uni-color at the bottom. One that is
-/// animated (`animated`) is covered by its vertical video once that has a picture, in the same place: nothing moves.
+/// The cover's *area* is 3:4 (``animatedCoverRatio``) from the very top of the screen, status bar included, and fades into
+/// the screen's uni-color at the bottom. A still cover - album, track, playlist or mix - stays a whole square inside of
+/// it, extended above and below (``ExtendedCover``). One that is animated (`animated`) is replaced by its vertical video,
+/// which fills the area, once that has a picture: nothing moves.
 ///
-/// Where a 3:4 picture would leave no room for the title and the buttons (an iPad, a phone held sideways) the still
-/// cover is cropped to the height there is (`stillCover`): `backgroundExtensionEffect()` extends it into the status
-/// bar / Dynamic Island area above it, and below it the title block sits on a blurred mirror of the cover.
-///
-/// The bottom is *not* `backgroundExtensionEffect()`: its copy there rendered darker than the cover's last row,
-/// leaving a hard step at the seam, and nothing in the modifier tunes that. A bottom `safeAreaInset` also made
-/// the effect size its copy from the container's whole safe area (tab bar included), spilling behind the list.
-/// The mirror here starts on the cover's own bottom row, so the seam is continuous. Must sit directly in a
+/// Where a 3:4 area would leave no room for the title and the buttons (an iPad, a phone held sideways) the square is as
+/// large as the height there is (`stillCover`): `backgroundExtensionEffect()` fills the status bar / Dynamic Island area
+/// above it, what is left on its sides, and the title block's background under it. Must sit directly in a
 /// ``CoverScrollView``'s content.
 struct CoverHeader<Details: View>: View {
 	var url: URL?
@@ -176,7 +172,7 @@ struct CoverHeader<Details: View>: View {
 	@State private var video: AnimatedCover.Video?
 	@State private var isVideoReady = false
 
-	/// Whether the screen has room for a whole 3:4 cover.
+	/// Whether the screen has room for a whole 3:4 area.
 	private var fitsTallCover: Bool {
 		self.viewport.width / animatedCoverRatio <= self.viewport.height * 0.75
 	}
@@ -195,14 +191,10 @@ struct CoverHeader<Details: View>: View {
 		Group {
 			if self.fitsTallCover {
 				VStack(spacing: 0) {
-					Color.clear
-						.aspectRatio(animatedCoverRatio, contentMode: .fit)
-						.overlay {
-							self.picture
-								.clipped()
-								.tallCoverFade()
-								.opacity(self.showsVideo ? 0 : 1)
-						}
+					ExtendedCover(topInset: self.topInset, sideInsets: self.sideInsets) {
+						self.picture
+					}
+					.opacity(self.showsVideo ? 0 : 1)
 					self.titleBlock
 				}
 			} else {
@@ -217,7 +209,7 @@ struct CoverHeader<Details: View>: View {
 			}
 		}
 		.animation(DTMotion.toolbar, value: self.showsVideo)
-		// The top copy of the effect is cut to the status bar strip, the one part of it that is on screen.
+		// The effect's copies are as large as the cover: only what is inside the header is wanted.
 		.clipped()
 		// Pulled down, the content moves down by `overscroll`; moving the header up by as much keeps it
 		// where it is (the extension stays attached, nothing scales or blurs differently).
@@ -256,15 +248,24 @@ struct CoverHeader<Details: View>: View {
 	private var stillCover: some View {
 		VStack(spacing: 0) {
 			Color.clear
-				.aspectRatio(animatedCoverRatio, contentMode: .fit)
+				.aspectRatio(1, contentMode: .fit)
 				.frame(maxWidth: .infinity)
 				.frame(maxHeight: self.maxCoverHeight)
 				.overlay {
 					GeometryReader { proxy in
+						let side = min(proxy.size.width, proxy.size.height)
+
 						self.picture
-						.frame(width: proxy.size.width, height: proxy.size.height)
-						.clipped()
-						.backgroundExtensionEffect()
+							.frame(width: side, height: side)
+							.clipped()
+							.extendedPicture()
+							// a pane wider than the cover is tall: extended on both sides, never cropped
+							.safeAreaInset(edge: .leading, spacing: 0) {
+								Color.clear.frame(width: (proxy.size.width - side) / 2)
+							}
+							.safeAreaInset(edge: .trailing, spacing: 0) {
+								Color.clear.frame(width: (proxy.size.width - side) / 2)
+							}
 					}
 				}
 				.safeAreaInset(edge: .top, spacing: 0) {

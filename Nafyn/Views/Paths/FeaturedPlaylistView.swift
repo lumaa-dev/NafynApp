@@ -81,7 +81,7 @@ private struct FeaturedPlaylistContent: View {
 	}
 
 	private func header(palette: CoverPalette) -> some View {
-		CoverHeader(url: nil, palette: palette, artwork: AnyView(MixCover(covers: self.covers, size: 1000, cornerRadius: 0, fillsFrame: true))) {
+		CoverHeader(url: nil, palette: palette, artwork: AnyView(MixCover(covers: self.covers, size: 1000, cornerRadius: 0))) {
 			Text("featured-tracks")
 				.font(DTFont.serif(31))
 				.foregroundStyle(palette.primary)

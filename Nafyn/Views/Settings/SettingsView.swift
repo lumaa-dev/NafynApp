@@ -137,6 +137,12 @@ private struct SettingsForm: View {
 						.foregroundStyle(Color.primary)
 				}
 				.tint(Color.primary)
+
+				NavigationLink(value: Navigator.Paths.settingsDiscord) {
+					Label(String("Discord"), systemImage: "bubble.left.and.bubble.right")
+						.foregroundStyle(Color.primary)
+				}
+				.tint(Color.primary)
 			}
 
 			Section {

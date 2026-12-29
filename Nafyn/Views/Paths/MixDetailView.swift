@@ -94,7 +94,7 @@ private struct MixDetailContent: View {
 
 	/// The four covers as the header's picture, the mix's title and "Made for you" on them.
 	private func header(palette: CoverPalette) -> some View {
-		CoverHeader(url: nil, palette: palette, artwork: AnyView(MixCover(covers: self.mix.covers, size: 1000, cornerRadius: 0, fillsFrame: true))) {
+		CoverHeader(url: nil, palette: palette, artwork: AnyView(MixCover(covers: self.mix.covers, size: 1000, cornerRadius: 0))) {
 			Text(self.mix.label.localizedTitle)
 				.font(DTFont.serif(31))
 				.foregroundStyle(palette.primary)

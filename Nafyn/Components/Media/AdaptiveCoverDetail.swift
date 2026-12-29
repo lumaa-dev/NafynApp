@@ -9,7 +9,7 @@ import SwiftUI
 /// - Two panes, when the window has room for them (see ``DTLayout/hasRoomForPanes(horizontal:vertical:)``) and
 ///   is either wider than tall or partly folded: the header and `primary` in a pane of their own, `secondary`
 ///   (the actions and the track list) in the other, through ``SplitPanes`` so the Duo's fold is respected.
-///   An iPhone held sideways lands here too, with a cover cropped to fit (``EnvironmentValues/coverMaxHeight``).
+///   An iPhone held sideways lands here too, with a smaller cover (``EnvironmentValues/coverMaxHeight``).
 ///
 /// `compact`, `primary` and `secondary` are the same content divided differently; each is laid out in a padded
 /// column below the header.

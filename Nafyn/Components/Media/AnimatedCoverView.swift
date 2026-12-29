@@ -4,8 +4,8 @@ import AVFoundation
 import Safyn
 import SwiftUI
 
-/// The shape of a vertical animated cover, width over height - and of the still cover standing in the same place (a
-/// detail screen, Now Playing), so nothing around it moves when one takes over from the other.
+/// The shape of a vertical animated cover, width over height - and of the area a still cover is extended to in the same
+/// place (``ExtendedCover``: a detail screen, Now Playing), so nothing around it moves when one takes over from the other.
 let animatedCoverRatio: CGFloat = 3 / 4
 
 extension View {

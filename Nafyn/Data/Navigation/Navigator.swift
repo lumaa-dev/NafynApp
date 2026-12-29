@@ -121,6 +121,7 @@ final class Navigator {
 		case settingsNotifications
 		case settingsWebhooks
 		case settingsListenBrainz
+		case settingsDiscord
 		case settingsChangelog
 		case notifications
 		case users
@@ -223,6 +224,10 @@ final class Navigator {
 				case .settingsListenBrainz:
 					AnyView(SettingsSectionScreen(title: String("ListenBrainz")) {
 						ListenBrainzSettingsSection()
+					})
+				case .settingsDiscord:
+					AnyView(SettingsSectionScreen(title: String("Discord")) {
+						DiscordSettingsSection()
 					})
 				case .settingsChangelog:
 					AnyView(ChangelogView())

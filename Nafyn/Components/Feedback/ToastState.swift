@@ -23,7 +23,11 @@ final class ToastState {
 	}
 
 	func failure(_ error: Error) {
-		self.current = ToastMessage(text: error.localizedDescription, symbol: "xmark.seal")
+		self.failure(error.localizedDescription)
+	}
+
+	func failure(_ text: String) {
+		self.current = ToastMessage(text: text, symbol: "xmark.seal")
 		Task { @MainActor in Haptics.error() }
 	}
 }

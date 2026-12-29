@@ -29,6 +29,8 @@ struct NowPlayingView: View {
 	@State private var isVideoReady = false
 	/// The whole window, safe areas included: what the video spreads over.
 	@State private var windowSize = CGSize.zero
+	/// The status bar / Dynamic Island strip, which a still cover starts under.
+	@State private var topInset: CGFloat = 0
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	/// Whether the window is wider than tall, measured on the container rather than the screen.
@@ -55,8 +57,8 @@ struct NowPlayingView: View {
 	private static let controlsHeight: CGFloat = 300
 
 	/// Whether the cover spreads edge to edge from the top of the screen: in the stacked layout with no panel open, and
-	/// only when a whole 3:4 one fits above the controls. Animated or not, the cover is then the same shape in the same
-	/// place, and the titles stand where they stand.
+	/// only when a whole 3:4 area fits above the controls. An animated cover fills it, a still one is a square extended to
+	/// it (``ExtendedCover``): the titles stand where they stand.
 	private var spreadsCover: Bool {
 		!self.isWide && !self.isShortLandscape && self.activePanel == nil
 			&& self.windowSize.width / animatedCoverRatio + Self.controlsHeight <= self.windowSize.height
@@ -109,10 +111,10 @@ struct NowPlayingView: View {
 		.background(alignment: .top) {
 			if self.spreadsCover, let track = self.shownTrack {
 				ZStack(alignment: .top) {
-					CoverImage(url: track.setCoverSize(1000), cornerRadius: 0, fallbackURL: track.listCoverURL, placeholder: .clear)
-						.aspectRatio(animatedCoverRatio, contentMode: .fit)
-						.tallCoverFade()
-						.opacity(self.showsVideo ? 0 : 1)
+					ExtendedCover(topInset: self.topInset) {
+						CoverImage(url: track.setCoverSize(1000), cornerRadius: 0, fallbackURL: track.listCoverURL, placeholder: .clear)
+					}
+					.opacity(self.showsVideo ? 0 : 1)
 
 					if let video = self.fittingVideo {
 						AnimatedCoverView(video: video, isReady: self.$isVideoReady)
@@ -148,6 +150,11 @@ struct NowPlayingView: View {
 			return CGSize(width: proxy.size.width + insets.leading + insets.trailing, height: proxy.size.height + insets.top + insets.bottom)
 		} action: { size in
 			self.windowSize = size
+		}
+		.onGeometryChange(for: CGFloat.self) { proxy in
+			proxy.safeAreaInsets.top
+		} action: { inset in
+			self.topInset = inset
 		}
 		.onGeometryChange(for: Bool.self) { proxy in
 			proxy.size.width > proxy.size.height
@@ -350,7 +357,7 @@ struct NowPlayingView: View {
 
 	private func largeCover(_ track: MediaRow) -> some View {
 		CoverImage(url: track.setCoverSize(1000), fallbackURL: track.listCoverURL)
-			.aspectRatio(animatedCoverRatio, contentMode: .fit)
+			.aspectRatio(1, contentMode: .fit)
 	}
 
 	@ViewBuilder
